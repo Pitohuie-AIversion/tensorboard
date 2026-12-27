@@ -12,8 +12,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component} from '@angular/core';
-import {select, Store} from '@ngrx/store';
+import {ChangeDetectionStrategy, Component} from '@angular/core';
+import {Store} from '@ngrx/store';
 import {graphOpFocused} from '../../actions';
 import {
   getFocusedGraphOpConsumers,
@@ -23,31 +23,32 @@ import {
 import {State} from '../../store/debugger_types';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'tf-debugger-v2-graph',
   template: `
     <graph-component
-      [opInfo]="opInfo$ | async"
-      [inputOps]="inputOps$ | async"
-      [consumerOps]="consumerOps$ | async"
+      [opInfo]="opInfo()"
+      [inputOps]="inputOps()"
+      [consumerOps]="consumerOps()"
       (onGraphOpNavigate)="onGraphOpNavigate($event)"
     ></graph-component>
   `,
 })
 export class GraphContainer {
-  readonly opInfo$;
+  readonly opInfo;
 
-  readonly inputOps$;
+  readonly inputOps;
 
-  readonly consumerOps$;
+  readonly consumerOps;
 
   onGraphOpNavigate(event: {graph_id: string; op_name: string}) {
     this.store.dispatch(graphOpFocused(event));
   }
 
   constructor(private readonly store: Store<State>) {
-    this.opInfo$ = this.store.pipe(select(getFocusedGraphOpInfo));
-    this.inputOps$ = this.store.pipe(select(getFocusedGraphOpInputs));
-    this.consumerOps$ = this.store.pipe(select(getFocusedGraphOpConsumers));
+    this.opInfo = this.store.selectSignal(getFocusedGraphOpInfo);
+    this.inputOps = this.store.selectSignal(getFocusedGraphOpInputs);
+    this.consumerOps = this.store.selectSignal(getFocusedGraphOpConsumers);
   }
 }

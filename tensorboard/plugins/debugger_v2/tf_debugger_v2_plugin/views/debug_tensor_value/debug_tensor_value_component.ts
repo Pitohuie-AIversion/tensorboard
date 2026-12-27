@@ -12,7 +12,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component, Input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Input} from '@angular/core';
 import {DebugTensorValue} from '../../store/debugger_types';
 
 const basicDebugInfoStyle = `
@@ -30,6 +30,7 @@ const basicDebugInfoStyle = `
 `;
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'debug-tensor-dtype',
   template: ` {{ dtype }} `,
@@ -41,6 +42,7 @@ export class DebugTensorDTypeComponent {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'debug-tensor-rank',
   template: ` {{ rank }}D `,
@@ -52,6 +54,7 @@ export class DebugTensorRankComponent {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'debug-tensor-shape',
   template: ` shape:{{ shapeString }} `,
@@ -75,6 +78,7 @@ export class DebugTensorShapeComponent {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'debug-tensor-numeric-breakdown',
   template: `
@@ -82,45 +86,43 @@ export class DebugTensorShapeComponent {
       <span>size:</span>
       <span class="size-value">{{ size }}</span>
     </div>
-    <div *ngIf="breakdownExists" class="break"></div>
-    <div *ngIf="breakdownExists" class="breakdown">
-      <div *ngIf="numNaNs !== undefined && numNaNs > 0" class="category">
+    @if (breakdownExists) {
+    <div class="break"></div>
+    } @if (breakdownExists) {
+    <div class="breakdown">
+      @if (numNaNs !== undefined && numNaNs > 0) {
+      <div class="category">
         <span class="category-tag infinite">NaN</span>
         <span class="category-count">×{{ numNaNs }}</span>
       </div>
-      <div
-        *ngIf="numNegativeInfs !== undefined && numNegativeInfs > 0"
-        class="category"
-      >
+      } @if (numNegativeInfs !== undefined && numNegativeInfs > 0) {
+      <div class="category">
         <span class="category-tag infinite">-∞</span>
         <span class="category-count">×{{ numNegativeInfs }}</span>
       </div>
-      <div
-        *ngIf="numPositiveInfs !== undefined && numPositiveInfs > 0"
-        class="category"
-      >
+      } @if (numPositiveInfs !== undefined && numPositiveInfs > 0) {
+      <div class="category">
         <span class="category-tag infinite">+∞</span>
         <span class="category-count">×{{ numPositiveInfs }}</span>
       </div>
-      <div
-        *ngIf="numNegativeFinites !== undefined && numNegativeFinites > 0"
-        class="category"
-      >
+      } @if (numNegativeFinites !== undefined && numNegativeFinites > 0) {
+      <div class="category">
         <span class="category-tag finite">-</span>
         <span class="category-count">×{{ numNegativeFinites }}</span>
       </div>
-      <div *ngIf="numZeros !== undefined && numZeros > 0" class="category">
+      } @if (numZeros !== undefined && numZeros > 0) {
+      <div class="category">
         <span class="category-tag finite">0</span>
         <span class="category-count">×{{ numZeros }}</span>
       </div>
-      <div
-        *ngIf="numPositiveFinites !== undefined && numPositiveFinites > 0"
-        class="category"
-      >
+      } @if (numPositiveFinites !== undefined && numPositiveFinites > 0) {
+      <div class="category">
         <span class="category-tag finite">+</span>
         <span class="category-count">×{{ numPositiveFinites }}</span>
       </div>
+      }
     </div>
+    }
   `,
   styles: [
     `
@@ -209,6 +211,7 @@ export class DebugTensorNumericBreakdownComponent {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'debug-tensor-has-inf-or-nan',
   template: `
@@ -247,32 +250,22 @@ export class DebugTensorHasInfOrNaNComponent {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'debug-tensor-value',
   template: `
-    <debug-tensor-dtype
-      *ngIf="debugTensorValue.dtype !== undefined"
-      [dtype]="debugTensorValue.dtype"
-    >
-    </debug-tensor-dtype>
-    <debug-tensor-rank
-      *ngIf="debugTensorValue.rank !== undefined"
-      [rank]="debugTensorValue.rank"
-    >
-    </debug-tensor-rank>
-    <debug-tensor-shape
-      *ngIf="debugTensorValue.shape !== undefined"
-      [shape]="debugTensorValue.shape"
-    >
-    </debug-tensor-shape>
-    <debug-tensor-has-inf-or-nan
-      *ngIf="debugTensorValue.hasInfOrNaN !== undefined"
-      [hasInfOrNaN]="debugTensorValue.hasInfOrNaN"
-    >
+    @if (debugTensorValue.dtype !== undefined) {
+    <debug-tensor-dtype [dtype]="debugTensorValue.dtype"> </debug-tensor-dtype>
+    } @if (debugTensorValue.rank !== undefined) {
+    <debug-tensor-rank [rank]="debugTensorValue.rank"> </debug-tensor-rank>
+    } @if (debugTensorValue.shape !== undefined) {
+    <debug-tensor-shape [shape]="debugTensorValue.shape"> </debug-tensor-shape>
+    } @if (debugTensorValue.hasInfOrNaN !== undefined) {
+    <debug-tensor-has-inf-or-nan [hasInfOrNaN]="debugTensorValue.hasInfOrNaN">
     </debug-tensor-has-inf-or-nan>
+    } @if (debugTensorValue.size !== undefined) {
     <debug-tensor-numeric-breakdown
-      *ngIf="debugTensorValue.size !== undefined"
-      size="{{ debugTensorValue.size }}"
+      [size]="debugTensorValue.size"
       [numNegativeInfs]="debugTensorValue.numNegativeInfs"
       [numPositiveInfs]="debugTensorValue.numPositiveInfs"
       [numNaNs]="debugTensorValue.numNaNs"
@@ -281,6 +274,7 @@ export class DebugTensorHasInfOrNaNComponent {
       [numPositiveFinites]="debugTensorValue.numPositiveFinites"
     >
     </debug-tensor-numeric-breakdown>
+    }
   `,
   styles: [
     `

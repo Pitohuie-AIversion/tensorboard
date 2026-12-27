@@ -13,6 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {
+  ChangeDetectionStrategy,
   Component,
   DebugElement,
   Input,
@@ -66,6 +67,7 @@ function buildHistogramDatum(
 // Wrapper component required to properly trigger Angular lifecycles.
 // Without it, ngOnChanges do not get triggered before ngOnInit.
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'testable-tb-histogram',
   template: `
@@ -168,6 +170,26 @@ describe('histogram test', () => {
     return Array.from(elements).map((el) => el.textContent ?? '');
   }
 
+  // Angular 16 changed how element sizes are computed, causing chart rendering
+  // to vary across versions. Fix the content size so axis and position tests
+  // get consistent results.
+  function mockContentRect(fixture: ComponentFixture<TestableComponent>): void {
+    const contentEl = fixture.debugElement.query(
+      By.css('.content')
+    ).nativeElement;
+    spyOn(contentEl, 'getBoundingClientRect').and.returnValue({
+      width: 30,
+      height: 50,
+      top: 0,
+      left: 0,
+      right: 30,
+      bottom: 50,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    } as DOMRect);
+  }
+
   describe('x axis render', () => {
     it('does not render until component becomes visible', () => {
       const fixture = createComponent('foo', [buildHistogramDatum({})]);
@@ -204,6 +226,7 @@ describe('histogram test', () => {
       fixture.componentInstance.mode = HistogramMode.OFFSET;
       fixture.componentInstance.timeProperty = TimeProperty.STEP;
       fixture.detectChanges();
+      mockContentRect(fixture);
       intersectionObserver.simulateVisibilityChange(fixture, true);
 
       expect(
@@ -229,6 +252,7 @@ describe('histogram test', () => {
       fixture.componentInstance.mode = HistogramMode.OFFSET;
       fixture.componentInstance.timeProperty = TimeProperty.STEP;
       fixture.detectChanges();
+      mockContentRect(fixture);
       intersectionObserver.simulateVisibilityChange(fixture, true);
       const beforeAxisLabels = getAxisLabelText(
         fixture.debugElement.query(byCss.X_AXIS)
@@ -296,6 +320,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OFFSET;
         fixture.componentInstance.timeProperty = TimeProperty.STEP;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         expect(
@@ -333,6 +358,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OFFSET;
         fixture.componentInstance.timeProperty = TimeProperty.STEP;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         expect(
@@ -358,6 +384,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OFFSET;
         fixture.componentInstance.timeProperty = TimeProperty.WALL_TIME;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         expect(
@@ -369,7 +396,7 @@ describe('histogram test', () => {
         ]);
       });
 
-      it('renders relative time from first data in RELATIVE mode', () => {
+      it('renders relative time from first data in RELATIVE_TIME mode', () => {
         const fixture = createComponent('foo', [
           buildHistogramDatum({
             step: 0,
@@ -385,13 +412,36 @@ describe('histogram test', () => {
           }),
         ]);
         fixture.componentInstance.mode = HistogramMode.OFFSET;
-        fixture.componentInstance.timeProperty = TimeProperty.RELATIVE;
+        fixture.componentInstance.timeProperty = TimeProperty.RELATIVE_TIME;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         expect(
           getAxisLabelText(fixture.debugElement.query(byCss.Y_AXIS))
         ).toEqual(['0h', '600h', '1000h']);
+      });
+
+      it('renders relative step from first data in RELATIVE_STEP mode', () => {
+        const fixture = createComponent('foo', [
+          buildHistogramDatum({step: 1000}),
+          buildHistogramDatum({step: 1001}),
+          buildHistogramDatum({step: 1002}),
+          buildHistogramDatum({step: 1003}),
+          buildHistogramDatum({step: 1004}),
+          buildHistogramDatum({step: 1005}),
+          buildHistogramDatum({step: 1006}),
+          buildHistogramDatum({step: 1007}),
+        ]);
+        fixture.componentInstance.mode = HistogramMode.OFFSET;
+        fixture.componentInstance.timeProperty = TimeProperty.RELATIVE_STEP;
+        fixture.detectChanges();
+        mockContentRect(fixture);
+        intersectionObserver.simulateVisibilityChange(fixture, true);
+
+        expect(
+          getAxisLabelText(fixture.debugElement.query(byCss.Y_AXIS))
+        ).toEqual(['0', '2', '4', '6']);
       });
     });
 
@@ -414,6 +464,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OVERLAY;
         fixture.componentInstance.timeProperty = TimeProperty.WALL_TIME;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         expect(
@@ -450,6 +501,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OFFSET;
         fixture.componentInstance.timeProperty = TimeProperty.STEP;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         expect(
@@ -474,6 +526,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OFFSET;
         fixture.componentInstance.timeProperty = TimeProperty.STEP;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         fixture.componentInstance.timeProperty = TimeProperty.WALL_TIME;
@@ -486,9 +539,9 @@ describe('histogram test', () => {
           'translate(0px, 50px)',
         ]);
 
-        fixture.componentInstance.timeProperty = TimeProperty.RELATIVE;
+        fixture.componentInstance.timeProperty = TimeProperty.RELATIVE_TIME;
         fixture.detectChanges();
-        // Even the RELATIVE time property takes minimum relative value to the
+        // Even the RELATIVE_TIME time property takes minimum relative value to the
         // max (-300, 300) which has the same spacing as the WALL_TIME.
         expect(
           getGroupTransforms(fixture.debugElement.query(byCss.HISTOGRAMS))
@@ -513,6 +566,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OFFSET;
         fixture.componentInstance.timeProperty = TimeProperty.STEP;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         expect(
@@ -547,6 +601,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OVERLAY;
         fixture.componentInstance.timeProperty = TimeProperty.STEP;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         // Again, rendered in 30x50 box and histogram now spans 50px high!
@@ -730,7 +785,7 @@ describe('histogram test', () => {
         );
       });
 
-      it('shows relative time on yAxis for TimeProperty.RELATIVE', () => {
+      it('shows relative time on yAxis for TimeProperty.RELATIVE_TIME', () => {
         const data = [
           buildHistogramDatum({
             step: 1,
@@ -746,7 +801,7 @@ describe('histogram test', () => {
 
         const fixture = createComponent('foo', data);
         fixture.componentInstance.mode = HistogramMode.OFFSET;
-        fixture.componentInstance.timeProperty = TimeProperty.RELATIVE;
+        fixture.componentInstance.timeProperty = TimeProperty.RELATIVE_TIME;
         fixture.detectChanges();
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
@@ -759,6 +814,36 @@ describe('histogram test', () => {
               // This should print 24h but d3.format from Polymer based
               // histogram drops `4` for some reason.
               label: '20h',
+            },
+          })
+        );
+      });
+
+      it('shows relative step on yAxis for TimeProperty.RELATIVE_STEP', () => {
+        const data = [
+          buildHistogramDatum({
+            step: 1000,
+            bins: [buildBin({x: 0, dx: 10, y: 100})],
+          }),
+          buildHistogramDatum({
+            step: 2500,
+            bins: [buildBin({x: 0, dx: 10, y: 100})],
+          }),
+        ];
+
+        const fixture = createComponent('foo', data);
+        fixture.componentInstance.mode = HistogramMode.OFFSET;
+        fixture.componentInstance.timeProperty = TimeProperty.RELATIVE_STEP;
+        fixture.detectChanges();
+        intersectionObserver.simulateVisibilityChange(fixture, true);
+
+        const tooltipData = simulateMouseMove(fixture, 1, 5, 10);
+
+        expect(tooltipData).toEqual(
+          buildTooltipData({
+            yAxis: {
+              position: 0,
+              label: '1500',
             },
           })
         );
@@ -855,6 +940,7 @@ describe('histogram test', () => {
         fixture.componentInstance.mode = HistogramMode.OVERLAY;
         fixture.componentInstance.timeProperty = TimeProperty.STEP;
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
 
         const tooltipData = simulateMouseMove(fixture, 1, 5, 10);
@@ -1316,23 +1402,28 @@ describe('histogram test', () => {
           }
         );
         fixture.detectChanges();
+        mockContentRect(fixture);
         intersectionObserver.simulateVisibilityChange(fixture, true);
-        const testController = fixture.debugElement.query(
+        const cardFobDebugEl = fixture.debugElement.query(
           By.directive(CardFobControllerComponent)
-        ).componentInstance;
-        const fobStartPosition = testController.root.nativeElement
-          .querySelector('.time-fob-wrapper')
-          .getBoundingClientRect().top;
-
-        // Simulate dragging fob to step 10.
+        );
+        const testController = cardFobDebugEl.componentInstance;
+        /*
+         * Drag the fob from step 0 to step 10.
+         * `controllerRootTop` is the top of the card fob controller host in viewport coords, the same point the component uses internally in getMousePositionFromEvent.
+         * `clientY` param is in viewport coords with 0 at the top. With mockContentRect using height 50, step 5 sits at pixel 23.75 and step 10 at 27.5 on this axis, anything above 23.75 and up to 27.5 snaps to step 10.
+         */
+        const controllerRootTop = Number(
+          cardFobDebugEl.nativeElement.getBoundingClientRect().top
+        );
         testController.startDrag(
           Fob.START,
           TimeSelectionAffordance.FOB,
           new MouseEvent('mouseDown')
         );
         const fakeEvent = new MouseEvent('mousemove', {
-          clientY: 5 + fobStartPosition, // Add the difference between step 5 and 10, which is equal to 5.
-          movementY: 1,
+          clientY: controllerRootTop + 25,
+          movementY: 1, // positive value means moving down, required for isMovingHigher to pick a higher step
         });
         testController.mouseMove(fakeEvent);
         fixture.detectChanges();

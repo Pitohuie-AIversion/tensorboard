@@ -12,7 +12,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component, Input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Input} from '@angular/core';
 
 /**
  * A component for rendering a '/' delimited path. When text exceeds its
@@ -21,12 +21,13 @@ import {Component, Input} from '@angular/core';
  * ellipsis.
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'tb-truncated-path',
   template: `
-    <span *ngIf="firstTextPart().length > 0" class="first-text-part">{{
-      firstTextPart()
-    }}</span>
+    @if (firstTextPart().length > 0) {
+    <span class="first-text-part">{{ firstTextPart() }}</span>
+    }
     <span class="second-text-part">{{ secondTextPart() }}</span>
   `,
   styleUrls: [`truncated_path_component.css`],

@@ -12,12 +12,19 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component, EventEmitter, Input, Output} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+} from '@angular/core';
 import {MatSelectChange} from '@angular/material/select';
 import {PluginId} from '../types/api';
 import {UiPluginMetadata} from './types';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'plugin-selector-component',
   templateUrl: './plugin_selector_component.ng.html',
@@ -31,7 +38,7 @@ export class PluginSelectorComponent {
   disabledPlugins!: UiPluginMetadata[];
 
   @Input()
-  selectedPlugin!: PluginId;
+  selectedPlugin!: PluginId | null;
 
   @Output()
   onPluginSelectionChanged = new EventEmitter<PluginId>();

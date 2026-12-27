@@ -28,6 +28,7 @@ import {
   HistogramMode,
   SCALARS_SMOOTHING_MAX,
   TimeSelection,
+  TOOLTIP_ROWS_LIMIT_MIN,
   TooltipSort,
   XAxisType,
 } from '../../types';
@@ -79,9 +80,9 @@ export class SettingsViewComponent {
   @Output() stepSelectorToggled = new EventEmitter<void>();
   @Output() rangeSelectionToggled = new EventEmitter<void>();
   @Output() onSlideOutToggled = new EventEmitter<void>();
-  @Output() onEnableSavingPinsToggled = new EventEmitter<void>();
+  @Output() onEnableSavingPinsToggled = new EventEmitter<boolean>();
 
-  @Input() isImageSupportEnabled!: boolean;
+  @Input() isImageSupportEnabled: boolean | null = null;
 
   readonly TooltipSortDropdownOptions: DropdownOption[] = [
     {value: TooltipSort.ALPHABETICAL, displayText: 'Alphabetical'},
@@ -96,11 +97,36 @@ export class SettingsViewComponent {
   @Input() ignoreOutliers!: boolean;
   @Output() ignoreOutliersChanged = new EventEmitter<void>();
 
+  readonly TOOLTIP_ROWS_LIMIT_MIN = TOOLTIP_ROWS_LIMIT_MIN;
+  @Input() isTooltipRowsLimitEnabled!: boolean;
+  @Output() isTooltipRowsLimitEnabledChanged = new EventEmitter<void>();
+  @Input() tooltipRowsLimit!: number;
+  @Output() tooltipRowsLimitChanged = new EventEmitter<number>();
+
+  onTooltipRowsLimitInput(event: Event) {
+    const input = event.target as HTMLInputElement;
+    if (!input.value) {
+      return;
+    }
+    const nextValue = Math.max(
+      TOOLTIP_ROWS_LIMIT_MIN,
+      Math.round(Number(input.value))
+    );
+
+    // Fallback in case Angular does not trigger ngOnChanges when expected cause one-way binding.
+    if (nextValue !== Number(input.value)) {
+      input.value = String(nextValue);
+    }
+
+    this.tooltipRowsLimitChanged.emit(nextValue);
+  }
+
   readonly XAxisType = XAxisType;
   readonly XAxisTypeDropdownOptions: DropdownOption[] = [
     {value: XAxisType.STEP, displayText: 'Step'},
-    {value: XAxisType.RELATIVE, displayText: 'Relative'},
+    {value: XAxisType.RELATIVE_STEP, displayText: 'Relative Step'},
     {value: XAxisType.WALL_TIME, displayText: 'Wall'},
+    {value: XAxisType.RELATIVE_TIME, displayText: 'Relative Time'},
   ];
   @Input() xAxisType!: XAxisType;
   @Output() xAxisTypeChanged = new EventEmitter<XAxisType>();
@@ -108,7 +134,7 @@ export class SettingsViewComponent {
   readonly MAX_CARD_WIDTH_SLIDER_VALUE = MAX_CARD_WIDTH_SLIDER_VALUE;
   readonly MIN_CARD_WIDTH_SLIDER_VALUE = MIN_CARD_WIDTH_SLIDER_VALUE;
   readonly cardWidthSliderChanged$ = new EventEmitter<number>();
-  @Input() cardMinWidth!: number;
+  @Input() cardMinWidth!: number | null;
   @Output()
   cardWidthChanged = this.cardWidthSliderChanged$.pipe(
     auditTime(SLIDER_AUDIT_TIME_MS)
@@ -201,4 +227,5 @@ export const TEST_ONLY = {
   SLIDER_AUDIT_TIME_MS,
   MIN_CARD_WIDTH_SLIDER_VALUE,
   MAX_SMOOTHING_VALUE,
+  TOOLTIP_ROWS_LIMIT_MIN,
 };

@@ -3,10 +3,16 @@
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 
 package(default_visibility = ["//visibility:private"])
 
 licenses(["notice"])
+
+exports_files([
+    "requirements_bazel.in",
+    "requirements_bazel_lock.txt",
+])
 
 genrule(
     name = "pip_package",
@@ -62,7 +68,6 @@ sh_binary(
 py_binary(
     name = "deterministic_tar_gz",
     srcs = ["deterministic_tar_gz.py"],
-    srcs_version = "PY3",
 )
 
 py_test(
@@ -73,7 +78,6 @@ py_test(
     data = [
         ":deterministic_tar_gz",  # invoked as subprocess
     ],
-    srcs_version = "PY3",
     deps = [
         "//tensorboard:test",
     ],

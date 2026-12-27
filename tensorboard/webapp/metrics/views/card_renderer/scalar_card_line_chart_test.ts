@@ -13,6 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {
+  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   EventEmitter,
@@ -35,6 +36,7 @@ import {State} from '../../../app_state';
 import {ExperimentAlias} from '../../../experiments/types';
 import * as selectors from '../../../selectors';
 import {MatIconTestingModule} from '../../../testing/mat_icon_module';
+import {provideMockTbStore} from '../../../testing/utils';
 import {CardFobComponent} from '../../../widgets/card_fob/card_fob_component';
 import {
   CardFobControllerComponent,
@@ -54,6 +56,7 @@ import {
   relativeTimeFormatter,
   siNumberFormatter,
 } from '../../../widgets/line_chart_v2/lib/formatter';
+import {Extent} from '../../../widgets/line_chart_v2/lib/public_types';
 import {
   DataSeries,
   DataSeriesMetadataMap,
@@ -69,22 +72,21 @@ import {
 } from '../../actions';
 import {getMetricsCardRangeSelectionEnabled} from '../../store';
 import {TooltipSort, XAxisType} from '../../types';
+import {ScalarCardFobController} from './scalar_card_fob_controller';
 import {ScalarCardLineChartComponent} from './scalar_card_line_chart_component';
 import {ScalarCardLineChartContainer} from './scalar_card_line_chart_container';
-import {ScalarCardFobController} from './scalar_card_fob_controller';
 import {
   MinMaxStep,
   OriginalSeriesMetadata,
+  ScalarCardDataSeries,
   ScalarCardPoint,
   ScalarCardSeriesMetadata,
   ScalarCardSeriesMetadataMap,
-  ScalarCardDataSeries,
   SeriesType,
 } from './scalar_card_types';
-import {Extent} from '../../../widgets/line_chart_v2/lib/public_types';
-import {provideMockTbStore} from '../../../testing/utils';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'line-chart',
   template: `
@@ -97,12 +99,13 @@ import {provideMockTbStore} from '../../../testing/utils';
         cursorLocation: cursorLocationForTesting
       }"
     ></ng-container>
+    @if (customChartOverlayTemplate) {
     <ng-container
-      *ngIf="customChartOverlayTemplate"
       [ngTemplateOutlet]="customChartOverlayTemplate"
       [ngTemplateOutletContext]="axisTemplateContext"
     >
     </ng-container>
+    }
   `,
 })
 class TestableLineChart {
@@ -166,6 +169,7 @@ class TestableLineChart {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'test-scalar-card-line-chart',
   template: `
@@ -188,7 +192,9 @@ class TestableLineChart {
           <tr>
             <th class="circle-header"></th>
             <th>Run</th>
-            <th *ngIf="smoothingEnabled">Smoothed</th>
+            @if (smoothingEnabled) {
+            <th>Smoothed</th>
+            }
             <th>Value</th>
             <th>Step</th>
             <th>Time</th>
@@ -196,43 +202,41 @@ class TestableLineChart {
           </tr>
         </thead>
         <tbody>
-          <ng-container
-            *ngFor="
-              let datum of getCursorAwareTooltipData(
-                tooltipDataForTesting,
-                cursorLocationInDataCoordForTesting,
-                cursorLocationForTesting
-              )
-            "
-          >
-            <tr class="tooltip-row" [class.closest]="datum.metadata.closest">
-              <td class="tooltip-row-circle">
-                <span [style.backgroundColor]="datum.metadata.color"></span>
-              </td>
-              <td class="name">
-                <ng-container *ngIf="datum.metadata.alias"
-                  ><tb-experiment-alias
-                    [alias]="datum.metadata.alias"
-                  ></tb-experiment-alias
-                  >/</ng-container
-                >{{ datum.metadata.displayName }}
-              </td>
-              <td *ngIf="smoothingEnabled">
-                {{ valueFormatter.formatShort(datum.dataPoint.y) }}
-              </td>
-              <td>{{ valueFormatter.formatShort(datum.dataPoint.value) }}</td>
-              <!-- Print the step with comma for readability. -->
-              <td>{{ stepFormatter.formatShort(datum.dataPoint.step) }}</td>
-              <td>{{ datum.dataPoint.wallTime | date: 'short' }}</td>
-              <td>
-                {{
-                  relativeXFormatter.formatReadable(
-                    datum.dataPoint.relativeTimeInMs
-                  )
-                }}
-              </td>
-            </tr>
-          </ng-container>
+          @for ( datum of getCursorAwareTooltipData( tooltipDataForTesting,
+          cursorLocationInDataCoordForTesting, cursorLocationForTesting ) ;
+          track datum.id) {
+          <tr class="tooltip-row" [class.closest]="datum.metadata.closest">
+            <td class="tooltip-row-circle">
+              <span [style.backgroundColor]="datum.metadata.color"></span>
+            </td>
+            <td class="name">
+              @if (datum.metadata.alias) {
+              <tb-experiment-alias
+                [alias]="datum.metadata.alias"
+              ></tb-experiment-alias>
+              <span>/{{ datum.metadata.displayName }}</span>
+              } @else {
+              <span>{{ datum.metadata.displayName }}</span>
+              }
+            </td>
+            @if (smoothingEnabled) {
+            <td>
+              {{ valueFormatter.formatShort(datum.dataPoint.y) }}
+            </td>
+            }
+            <td>{{ valueFormatter.formatShort(datum.dataPoint.value) }}</td>
+            <!-- Print the step with comma for readability. -->
+            <td>{{ stepFormatter.formatShort(datum.dataPoint.step) }}</td>
+            <td>{{ datum.dataPoint.wallTime | date: 'short' }}</td>
+            <td>
+              {{
+                relativeXFormatter.formatReadable(
+                  datum.dataPoint.relativeTimeInMs
+                )
+              }}
+            </td>
+          </tr>
+          }
         </tbody>
       </table>
     </ng-template>
@@ -461,7 +465,8 @@ describe('scalar card line chart', () => {
     store.overrideSelector(selectors.getMetricsCardUserViewBox, null);
 
     dispatchedActions = [];
-    spyOn(store, 'dispatch').and.callFake((action: Action) => {
+    // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+    (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake((action: Action) => {
       dispatchedActions.push(action);
     });
   });
@@ -534,10 +539,23 @@ describe('scalar card line chart', () => {
         ).toBe(siNumberFormatter);
       }));
 
-      it('uses relative time formatter when xAxisType is RELATIVE', fakeAsync(() => {
+      it('uses SI unit formatter when xAxisType is RELATIVE_STEP', fakeAsync(() => {
         store.overrideSelector(
           selectors.getMetricsXAxisType,
-          XAxisType.RELATIVE
+          XAxisType.RELATIVE_STEP
+        );
+        const fixture = createComponent();
+
+        expect(
+          fixture.debugElement.query(Selector.LINE_CHART).componentInstance
+            .customXFormatter
+        ).toBe(siNumberFormatter);
+      }));
+
+      it('uses relative time formatter when xAxisType is RELATIVE_TIME', fakeAsync(() => {
+        store.overrideSelector(
+          selectors.getMetricsXAxisType,
+          XAxisType.RELATIVE_TIME
         );
         const fixture = createComponent();
 
@@ -874,8 +892,8 @@ describe('scalar card line chart', () => {
       ]);
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '3 yr'],
-        ['', 'Row 2', '-1000', '1,000', '12/31/20, 12:00 AM', '0'],
+        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '3 yr'],
+        ['', 'Row 2', '-1000', '1,000', '12/31/20, 12:00 AM', '0'],
       ]);
     }));
 
@@ -941,21 +959,24 @@ describe('scalar card line chart', () => {
       ]);
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1e+7', '1e+7', '10', '1/1/20, 12:00 AM', '10 ms'],
+        ['', 'Row 1', '1e+7', '1e+7', '10', '1/1/20, 12:00 AM', '10 ms'],
         [
           '',
           'Row 2',
           '-5e-4',
           '-0.9312',
           '1,000',
-          '12/31/20, 12:00 AM',
+          '12/31/20, 12:00 AM',
           '5 sec',
         ],
       ]);
     }));
 
-    it('shows relative time when XAxisType is RELATIVE', fakeAsync(() => {
-      store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.RELATIVE);
+    it('shows relative time when XAxisType is RELATIVE_TIME', fakeAsync(() => {
+      store.overrideSelector(
+        selectors.getMetricsXAxisType,
+        XAxisType.RELATIVE_TIME
+      );
       const fixture = createComponent();
       setTooltipData(fixture, [
         buildTooltipDatum(
@@ -1021,8 +1042,8 @@ describe('scalar card line chart', () => {
       ]);
 
       expect(tableContent).toEqual([
-        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '10 ms'],
-        ['', 'Row 2', '-1000', '1,000', '1/5/20, 12:00 AM', '5 day'],
+        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '10 ms'],
+        ['', 'Row 2', '-1000', '1,000', '1/5/20, 12:00 AM', '5 day'],
       ]);
     }));
 
@@ -1394,10 +1415,31 @@ describe('scalar card line chart', () => {
         ).toEqual(1);
       }));
 
-      it('does not render fobs when axis type is RELATIVE', fakeAsync(() => {
+      it('does not render fobs when axis type is RELATIVE_STEP', fakeAsync(() => {
         store.overrideSelector(
           selectors.getMetricsXAxisType,
-          XAxisType.RELATIVE
+          XAxisType.RELATIVE_STEP
+        );
+        const fixture = createComponent();
+        fixture.componentInstance.minMaxStep = {
+          minStep: 0,
+          maxStep: 100,
+        };
+        fixture.componentInstance.stepOrLinkedTimeSelection = {
+          start: {step: 20},
+          end: null,
+        };
+        fixture.detectChanges();
+
+        expect(
+          fixture.debugElement.queryAll(By.directive(CardFobComponent)).length
+        ).toEqual(0);
+      }));
+
+      it('does not render fobs when axis type is RELATIVE_TIME', fakeAsync(() => {
+        store.overrideSelector(
+          selectors.getMetricsXAxisType,
+          XAxisType.RELATIVE_TIME
         );
         const fixture = createComponent();
         fixture.detectChanges();

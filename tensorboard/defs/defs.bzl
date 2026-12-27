@@ -13,11 +13,11 @@
 # limitations under the License.
 """External-only delegates for various BUILD rules."""
 
+load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@io_bazel_rules_sass//:defs.bzl", "npm_sass_library", "sass_binary", "sass_library")
+load("@npm//@angular/build-tooling/bazel:extract_js_module_output.bzl", "extract_js_module_output")
 load("@npm//@angular/build-tooling/bazel/app-bundling:index.bzl", "app_bundle")
 load("@npm//@angular/build-tooling/bazel/spec-bundling:index.bzl", "spec_bundle")
-load("@npm//@angular/build-tooling/bazel:extract_js_module_output.bzl", "extract_js_module_output")
 load("@npm//@bazel/concatjs:index.bzl", "karma_web_test_suite", "ts_library")
 load("@npm//@bazel/esbuild:index.bzl", "esbuild")
 load("@npm//@bazel/typescript:index.bzl", "ts_config")
@@ -145,6 +145,10 @@ def tf_ts_library(srcs = [], strict_checks = True, **kwargs):
         tsconfig = "//:tsconfig-lax"
     kwargs.setdefault("deps", []).extend(["@npm//tslib", "//tensorboard/defs:strict_types"])
 
+    # Default to tsc_wrapped from tensorboard/defs/BUILD, see why there.
+    # tf_ng_module overrides it with tsc_wrapped_with_angular.
+    kwargs.setdefault("compiler", "//tensorboard/defs:tsc_wrapped")
+
     new_srcs = []
 
     # Find test.ts and testbed.ts files and rename to test.spec.ts to be
@@ -179,7 +183,32 @@ def tf_ts_library(srcs = [], strict_checks = True, **kwargs):
         **kwargs
     )
 
-def tf_ng_web_test_suite(name, deps = [], **kwargs):
+def tf_ts_project(srcs = [], strict_checks = True, **kwargs):
+    """TensorBoard wrapper for TypeScript targets migrated to rules_ts.
+
+    This wrapper intentionally coexists with tf_ts_library while the legacy
+    concatjs and Angular provider graph is still in use. Start with leaf
+    targets; modern JsInfo outputs cannot be consumed by legacy ts_library.
+
+    Args:
+      srcs: TypeScript sources compiled by ts_project.
+      strict_checks: whether to use TensorBoard's strict TypeScript config.
+      **kwargs: keyword arguments forwarded to ts_project.
+    """
+    tsconfig = "//:tsconfig-rules-ts"
+    if strict_checks == False:
+        tsconfig = "//:tsconfig-lax-rules-ts"
+    kwargs.setdefault("deps", []).append("//third_party/npm_modern:node_modules/tslib")
+
+    ts_project(
+        srcs = srcs,
+        transpiler = "tsc",
+        tsconfig = tsconfig,
+        **kwargs
+    )
+
+# The external list is used to exclude node-fetch from the browser bundle since it is not compatible with browsers. This allows us to use tfjs in our web application without running into issues caused by node-fetch. @tensorflow/tfjs-core is used by vz_projector plugin.
+def tf_ng_web_test_suite(name, deps = [], external = [], **kwargs):
     """TensorBoard wrapper for the rule for a Karma web test suite.
 
     This uses the Angular team's internal toolchain for bundling
@@ -215,17 +244,24 @@ def tf_ng_web_test_suite(name, deps = [], **kwargs):
     spec_bundle(
         name = "%s_bundle" % name,
         deps = ["%s_devmode_deps" % name],
-        workspace_name = "org_tensorflow_tensorboard",
+        # Bzlmod uses `_main` as the main repository's canonical
+        # runfiles name. This must match the paths that karma_web_test_suite
+        # asks RequireJS to load.
+        workspace_name = "_main",
         run_angular_linker = False,
         platform = "browser",
+        external = external,
+        # io_bazel_rules_webtesting updated to browsers-0.3.4 which ships chrome 123
+        # chrome 123 headless crashes on es2022 class static blocks so we use es2021
+        target = "es2021",
     )
 
     karma_web_test_suite(
         name = name,
         bootstrap =
             [
-                "@npm//:node_modules/zone.js/dist/zone-evergreen.js",
-                "@npm//:node_modules/zone.js/dist/zone-testing.js",
+                "@npm//:node_modules/zone.js/bundles/zone.umd.js",
+                "@npm//:node_modules/zone.js/bundles/zone-testing.umd.js",
                 "@npm//:node_modules/reflect-metadata/Reflect.js",
             ],
         # The only dependency is the esbuild bundle from spec_bundle().
@@ -234,6 +270,10 @@ def tf_ng_web_test_suite(name, deps = [], **kwargs):
         deps = [
             "%s_bundle" % name,
         ],
+        # rules_nodejs passes this through to rules_webtesting. An empty dict
+        # avoids forwarding a stray None-valued attribute to web_test under
+        # the currently pinned rules_webtesting stack.
+        browser_overrides = {},
     )
 
 def tf_svg_bundle(name, srcs, out):
@@ -245,45 +285,6 @@ def tf_svg_bundle(name, srcs, out):
         tools = [
             "//tensorboard/tools:mat_bundle_icon_svg",
         ],
-    )
-
-def tf_sass_binary(deps = [], include_paths = [], strict_deps = True, **kwargs):
-    """TensorBoard wrap for declaring SASS binary.
-
-    It adds dependency on theme by default then add include Angular material
-    theme library paths for better node_modules library resolution.
-
-    strict_deps is included here and intentionally ignored so it can be used
-    internally.
-    """
-    sass_binary(
-        deps = deps,
-        include_paths = include_paths + [
-            "external/npm/node_modules",
-        ],
-        sourcemap = False,
-        **kwargs
-    )
-
-def tf_sass_library(**kwargs):
-    """TensorBoard wrap for declaring SASS library.
-
-    It re-exports the sass_libray symbol so users do not have to depend on
-    "@io_bazel_rules_sass//:defs.bzl".
-    """
-    sass_library(
-        **kwargs
-    )
-
-def tf_external_sass_libray(**kwargs):
-    """TensorBoard wrapper for declaring external SASS dependency.
-
-    When an external (NPM) package have SASS files that has `import` statements,
-    TensorBoard has to depdend on them very specifically. This rule allows SASS
-    modules in NPM packages to be built properly.
-    """
-    npm_sass_library(
-        **kwargs
     )
 
 def tf_ng_module(assets = [], **kwargs):

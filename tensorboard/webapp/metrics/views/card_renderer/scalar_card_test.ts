@@ -14,6 +14,7 @@ limitations under the License.
 ==============================================================================*/
 import {OverlayContainer} from '@angular/cdk/overlay';
 import {
+  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   EventEmitter,
@@ -30,7 +31,7 @@ import {
   TestBed,
   tick,
 } from '@angular/core/testing';
-import {MatDialogModule, MAT_DIALOG_DATA} from '@angular/material/dialog';
+import {MAT_DIALOG_DATA, MatDialogModule} from '@angular/material/dialog';
 import {MatMenuModule} from '@angular/material/menu';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {By} from '@angular/platform-browser';
@@ -40,10 +41,16 @@ import {MockStore} from '@ngrx/store/testing';
 import {Observable, of, ReplaySubject} from 'rxjs';
 import {State} from '../../../app_state';
 import {ExperimentAlias} from '../../../experiments/types';
+import * as hparamsActions from '../../../hparams/_redux/hparams_actions';
+import * as hparamsSelectors from '../../../hparams/_redux/hparams_selectors';
+import {HparamFilter} from '../../../hparams/_redux/types';
+import * as runsSelectors from '../../../runs/store/runs_selectors';
 import {Run} from '../../../runs/store/runs_types';
 import {buildRun} from '../../../runs/store/testing';
 import * as selectors from '../../../selectors';
+import {getIsScalarColumnContextMenusEnabled} from '../../../selectors';
 import {MatIconTestingModule} from '../../../testing/mat_icon_module';
+import {provideMockTbStore} from '../../../testing/utils';
 import {DataLoadState} from '../../../types/data';
 import {CardFobComponent} from '../../../widgets/card_fob/card_fob_component';
 import {
@@ -55,8 +62,23 @@ import {
   TimeSelectionAffordance,
   TimeSelectionToggleAffordance,
 } from '../../../widgets/card_fob/card_fob_types';
+import {ContentCellComponent} from '../../../widgets/data_table/content_cell_component';
+import {ContentRowComponent} from '../../../widgets/data_table/content_row_component';
 import {DataTableComponent} from '../../../widgets/data_table/data_table_component';
 import {DataTableModule} from '../../../widgets/data_table/data_table_module';
+import {HeaderCellComponent} from '../../../widgets/data_table/header_cell_component';
+import {
+  AddColumnEvent,
+  ColumnHeader,
+  ColumnHeaderType,
+  DataTableMode,
+  DomainType,
+  FilterAddedEvent,
+  IntervalFilter,
+  ReorderColumnEvent,
+  Side,
+  SortingOrder,
+} from '../../../widgets/data_table/types';
 import {ExperimentAliasModule} from '../../../widgets/experiment_alias/experiment_alias_module';
 import {IntersectionObserverTestingModule} from '../../../widgets/intersection_observer/intersection_observer_testing_module';
 import {
@@ -64,6 +86,7 @@ import {
   relativeTimeFormatter,
   siNumberFormatter,
 } from '../../../widgets/line_chart_v2/lib/formatter';
+import {Extent} from '../../../widgets/line_chart_v2/lib/public_types';
 import {
   DataSeries,
   DataSeriesMetadataMap,
@@ -76,13 +99,13 @@ import {ResizeDetectorTestingModule} from '../../../widgets/resize_detector_test
 import {TruncatedPathModule} from '../../../widgets/text/truncated_path_module';
 import {
   cardViewBoxChanged,
-  metricsCardFullSizeToggled,
-  metricsCardStateUpdated,
-  stepSelectorToggled,
-  timeSelectionChanged,
-  metricsSlideoutMenuOpened,
   dataTableColumnOrderChanged,
   dataTableColumnToggled,
+  metricsCardFullSizeToggled,
+  metricsCardStateUpdated,
+  metricsSlideoutMenuOpened,
+  stepSelectorToggled,
+  timeSelectionChanged,
 } from '../../actions';
 import {PluginType} from '../../data_source';
 import {
@@ -104,6 +127,7 @@ import {
   provideMockCardRunToSeriesData,
 } from '../../testing';
 import {TooltipSort, XAxisType} from '../../types';
+import * as commonSelectors from '../main_view/common_selectors';
 import {ScalarCardComponent} from './scalar_card_component';
 import {ScalarCardContainer} from './scalar_card_container';
 import {ScalarCardDataTable} from './scalar_card_data_table';
@@ -113,38 +137,16 @@ import {
   ScalarCardSeriesMetadata,
   SeriesType,
 } from './scalar_card_types';
-import {
-  AddColumnEvent,
-  ColumnHeader,
-  ColumnHeaderType,
-  DataTableMode,
-  DomainType,
-  FilterAddedEvent,
-  IntervalFilter,
-  ReorderColumnEvent,
-  Side,
-  SortingOrder,
-} from '../../../widgets/data_table/types';
 import {VisLinkedTimeSelectionWarningModule} from './vis_linked_time_selection_warning_module';
-import {Extent} from '../../../widgets/line_chart_v2/lib/public_types';
-import {provideMockTbStore} from '../../../testing/utils';
-import * as commonSelectors from '../main_view/common_selectors';
-import {ContentCellComponent} from '../../../widgets/data_table/content_cell_component';
-import {ContentRowComponent} from '../../../widgets/data_table/content_row_component';
-import {HeaderCellComponent} from '../../../widgets/data_table/header_cell_component';
-import {HparamFilter} from '../../../hparams/_redux/types';
-import * as hparamsSelectors from '../../../hparams/_redux/hparams_selectors';
-import * as hparamsActions from '../../../hparams/_redux/hparams_actions';
-import * as runsSelectors from '../../../runs/store/runs_selectors';
-import {getIsScalarColumnContextMenusEnabled} from '../../../selectors';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'line-chart',
   template: `
     {{ tooltipData | json }}
+    @if (tooltipTemplate) {
     <ng-container
-      *ngIf="tooltipTemplate"
       [ngTemplateOutlet]="tooltipTemplate"
       [ngTemplateOutletContext]="{
         data: tooltipDataForTesting,
@@ -152,12 +154,13 @@ import {getIsScalarColumnContextMenusEnabled} from '../../../selectors';
         cursorLocation: cursorLocationForTesting
       }"
     ></ng-container>
+    } @if (customChartOverlayTemplate) {
     <ng-container
-      *ngIf="customChartOverlayTemplate"
       [ngTemplateOutlet]="customChartOverlayTemplate"
       [ngTemplateOutletContext]="axisTemplateContext"
     >
     </ng-container>
+    }
   `,
 })
 class TestableLineChart {
@@ -223,6 +226,7 @@ class TestableLineChart {
 // DataDownloadContainer pulls in entire redux and, for this test, we don't want to
 // know about their data requirements.
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'testable-data-download-dialog',
   template: `{{ cardId }}`,
@@ -408,7 +412,8 @@ describe('scalar card', () => {
     store.overrideSelector(selectors.getMetricsCardUserViewBox, null);
 
     dispatchedActions = [];
-    spyOn(store, 'dispatch').and.callFake((action: Action) => {
+    // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+    (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake((action: Action) => {
       dispatchedActions.push(action);
     });
   });
@@ -445,7 +450,7 @@ describe('scalar card', () => {
     it('renders loading spinner when loading', fakeAsync(() => {
       provideMockCardRunToSeriesData(selectSpy, PluginType.SCALARS, 'card1');
       store.overrideSelector(
-        selectors.getCardLoadState,
+        selectors.getCardLoadState('card1'),
         DataLoadState.NOT_LOADED
       );
       triggerStoreUpdate();
@@ -454,19 +459,28 @@ describe('scalar card', () => {
       let loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
       expect(loadingEl).not.toBeTruthy();
 
-      store.overrideSelector(selectors.getCardLoadState, DataLoadState.LOADING);
+      store.overrideSelector(
+        selectors.getCardLoadState('card1'),
+        DataLoadState.LOADING
+      );
       triggerStoreUpdate();
       fixture.detectChanges();
       loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
       expect(loadingEl).toBeTruthy();
 
-      store.overrideSelector(selectors.getCardLoadState, DataLoadState.LOADED);
+      store.overrideSelector(
+        selectors.getCardLoadState('card1'),
+        DataLoadState.LOADED
+      );
       triggerStoreUpdate();
       fixture.detectChanges();
       loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
       expect(loadingEl).not.toBeTruthy();
 
-      store.overrideSelector(selectors.getCardLoadState, DataLoadState.FAILED);
+      store.overrideSelector(
+        selectors.getCardLoadState('card1'),
+        DataLoadState.FAILED
+      );
       triggerStoreUpdate();
       fixture.detectChanges();
       loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
@@ -556,10 +570,37 @@ describe('scalar card', () => {
         ).toBe(siNumberFormatter);
       }));
 
-      it('uses relative time formatter when xAxisType is RELATIVE', fakeAsync(() => {
+      it('uses SI unit formatter when xAxisType is RELATIVE_STEP', fakeAsync(() => {
         store.overrideSelector(
           selectors.getMetricsXAxisType,
-          XAxisType.RELATIVE
+          XAxisType.RELATIVE_STEP
+        );
+
+        const cardMetadata = {
+          plugin: PluginType.SCALARS,
+          tag: 'tagA',
+          run: null,
+        };
+        provideMockCardRunToSeriesData(
+          selectSpy,
+          PluginType.SCALARS,
+          'card1',
+          cardMetadata,
+          null /* runToSeries */
+        );
+
+        const fixture = createComponent('card1');
+
+        expect(
+          fixture.debugElement.query(Selector.LINE_CHART).componentInstance
+            .customXFormatter
+        ).toBe(siNumberFormatter);
+      }));
+
+      it('uses relative time formatter when xAxisType is RELATIVE_TIME', fakeAsync(() => {
+        store.overrideSelector(
+          selectors.getMetricsXAxisType,
+          XAxisType.RELATIVE_TIME
         );
 
         const cardMetadata = {
@@ -787,6 +828,10 @@ describe('scalar card', () => {
         {x: 333, y: 1},
         {x: 555, y: 2},
       ],
+      relativeStep: [
+        {x: 0, y: 1},
+        {x: 222, y: 2},
+      ],
       wallTime: [
         {x: 100000, y: 1},
         {x: 101000, y: 2},
@@ -804,13 +849,18 @@ describe('scalar card', () => {
         expectedPoints: expectedPoints.step,
       },
       {
+        name: 'relative_step',
+        xType: XAxisType.RELATIVE_STEP,
+        expectedPoints: expectedPoints.relativeStep,
+      },
+      {
         name: 'wall_time',
         xType: XAxisType.WALL_TIME,
         expectedPoints: expectedPoints.wallTime,
       },
       {
         name: 'relative',
-        xType: XAxisType.RELATIVE,
+        xType: XAxisType.RELATIVE_TIME,
         expectedPoints: expectedPoints.relative,
       },
     ];
@@ -1088,10 +1138,19 @@ describe('scalar card', () => {
         points: [
           // Keeps the data structure as is but do notice adjusted wallTime and
           // line_chart_v2 required "x" and "y" props.
-          {wallTime: 2000, relativeTimeInMs: 0, value: 1, step: 1, x: 1, y: 1},
+          {
+            wallTime: 2000,
+            relativeTimeInMs: 0,
+            relativeStep: 0,
+            value: 1,
+            step: 1,
+            x: 1,
+            y: 1,
+          },
           {
             wallTime: 4000,
             relativeTimeInMs: 2000,
+            relativeStep: 1,
             value: 10,
             step: 2,
             x: 2,
@@ -1102,17 +1161,34 @@ describe('scalar card', () => {
       {
         id: 'run2',
         points: [
-          {wallTime: 2000, relativeTimeInMs: 0, value: 1, step: 1, x: 1, y: 1},
+          {
+            wallTime: 2000,
+            relativeTimeInMs: 0,
+            relativeStep: 0,
+            value: 1,
+            step: 1,
+            x: 1,
+            y: 1,
+          },
         ],
       },
       {
         id: '["smoothed","run1"]',
         points: [
-          {wallTime: 2000, relativeTimeInMs: 0, value: 1, step: 1, x: 1, y: 1},
+          {
+            wallTime: 2000,
+            relativeTimeInMs: 0,
+            relativeStep: 0,
+            value: 1,
+            step: 1,
+            x: 1,
+            y: 1,
+          },
           // Exact smoothed value is not too important.
           {
             wallTime: 4000,
             relativeTimeInMs: 2000,
+            relativeStep: 1,
             value: 10,
             step: 2,
             x: 2,
@@ -1123,7 +1199,15 @@ describe('scalar card', () => {
       {
         id: '["smoothed","run2"]',
         points: [
-          {wallTime: 2000, relativeTimeInMs: 0, value: 1, step: 1, x: 1, y: 1},
+          {
+            wallTime: 2000,
+            relativeTimeInMs: 0,
+            relativeStep: 0,
+            value: 1,
+            step: 1,
+            x: 1,
+            y: 1,
+          },
         ],
       },
     ]);
@@ -1203,7 +1287,15 @@ describe('scalar card', () => {
         id: 'run1',
         points: [
           // Keeps the data structure as is but requires "x" and "y" props.
-          {wallTime: 2000, value: 1, step: 1, x: 1, y: 1, relativeTimeInMs: 0},
+          {
+            wallTime: 2000,
+            value: 1,
+            step: 1,
+            x: 1,
+            y: 1,
+            relativeTimeInMs: 0,
+            relativeStep: 0,
+          },
           {
             wallTime: 4000,
             value: 10,
@@ -1211,13 +1303,22 @@ describe('scalar card', () => {
             x: 2,
             y: 10,
             relativeTimeInMs: 2000,
+            relativeStep: 1,
           },
         ],
       },
       {
         id: 'run2',
         points: [
-          {wallTime: 2000, value: 1, step: 1, x: 1, y: 1, relativeTimeInMs: 0},
+          {
+            wallTime: 2000,
+            value: 1,
+            step: 1,
+            x: 1,
+            y: 1,
+            relativeTimeInMs: 0,
+            relativeStep: 0,
+          },
         ],
       },
     ]);
@@ -1375,8 +1476,8 @@ describe('scalar card', () => {
       ]);
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '3 yr'],
-        ['', 'Row 2', '-1000', '1,000', '12/31/20, 12:00 AM', '0'],
+        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '3 yr'],
+        ['', 'Row 2', '-1000', '1,000', '12/31/20, 12:00 AM', '0'],
       ]);
     }));
 
@@ -1442,7 +1543,7 @@ describe('scalar card', () => {
       ]);
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1e+7', '1e+7', '10', '1/1/20, 12:00 AM', '10 ms'],
+        ['', 'Row 1', '1e+7', '1e+7', '10', '1/1/20, 12:00 AM', '10 ms'],
         // Print the step with comma for readability. The value is yet optimize for
         // readability (we may use the scientific formatting).
         [
@@ -1451,14 +1552,17 @@ describe('scalar card', () => {
           '-5e-4',
           '-0.9312',
           '1,000',
-          '12/31/20, 12:00 AM',
+          '12/31/20, 12:00 AM',
           '5 sec',
         ],
       ]);
     }));
 
-    it('shows relative time when XAxisType is RELATIVE', fakeAsync(() => {
-      store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.RELATIVE);
+    it('shows relative time when XAxisType is RELATIVE_TIME', fakeAsync(() => {
+      store.overrideSelector(
+        selectors.getMetricsXAxisType,
+        XAxisType.RELATIVE_TIME
+      );
       store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
       const fixture = createComponent('card1');
       setTooltipData(fixture, [
@@ -1526,8 +1630,89 @@ describe('scalar card', () => {
       });
 
       expect(tableContent).toEqual([
-        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '10 ms'],
-        ['', 'Row 2', '-1000', '1,000', '1/5/20, 12:00 AM', '5 day'],
+        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '10 ms'],
+        ['', 'Row 2', '-1000', '1,000', '1/5/20, 12:00 AM', '5 day'],
+      ]);
+    }));
+
+    it('shows relative step when XAxisType is RELATIVE_STEP', fakeAsync(() => {
+      store.overrideSelector(
+        selectors.getMetricsXAxisType,
+        XAxisType.RELATIVE_STEP
+      );
+      store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+      const fixture = createComponent('card1');
+      setTooltipData(fixture, [
+        buildTooltipDatum(
+          {
+            id: 'smoothed_row1',
+            type: SeriesType.DERIVED,
+            displayName: 'Row 1',
+            alias: null,
+            visible: true,
+            color: '#00f',
+            aux: false,
+            originalSeriesId: 'row1',
+          },
+          {
+            x: 980,
+            step: 5980,
+            relativeStep: 980,
+            y: 1000,
+            value: 1000,
+            wallTime: new Date('2020-01-01').getTime(),
+            relativeTimeInMs: 10,
+          }
+        ),
+        buildTooltipDatum(
+          {
+            id: 'smoothed_row2',
+            type: SeriesType.DERIVED,
+            displayName: 'Row 2',
+            alias: null,
+            visible: true,
+            color: '#0f0',
+            aux: false,
+            originalSeriesId: 'row2',
+          },
+          {
+            x: 1980,
+            step: 12980,
+            relativeStep: 1980,
+            y: -1000,
+            value: -1000,
+            wallTime: new Date('2020-01-05').getTime(),
+            relativeTimeInMs: 432000000,
+          }
+        ),
+      ]);
+      fixture.detectChanges();
+
+      const headerCols = fixture.debugElement.queryAll(
+        Selector.TOOLTIP_HEADER_COLUMN
+      );
+      const headerText = headerCols.map((col) =>
+        col.nativeElement.textContent.trim()
+      );
+      expect(headerText).toEqual([
+        '',
+        'Run',
+        'Value',
+        'Relative Step',
+        'Time',
+        'Relative',
+      ]);
+
+      const rows = fixture.debugElement.queryAll(Selector.TOOLTIP_ROW);
+      const tableContent = rows.map((row) => {
+        return row
+          .queryAll(By.css('td'))
+          .map((td) => td.nativeElement.textContent.trim());
+      });
+
+      expect(tableContent).toEqual([
+        ['', 'Row 1', '1000', '980', '1/1/20, 12:00\u202fAM', '10 ms'],
+        ['', 'Row 2', '-1000', '1,980', '1/5/20, 12:00\u202fAM', '5 day'],
       ]);
     }));
 
@@ -1885,6 +2070,141 @@ describe('scalar card', () => {
         ['', 'world', '-500', '1,000', anyString, anyString],
       ]);
     }));
+
+    describe('tooltip item limiting and legend', () => {
+      const TOTAL_TOOLTIP_ITEMS_FOR_TEST = 12;
+      const TOOLTIP_ROWS_LIMIT_FOR_TEST = 5;
+
+      const colors = [
+        '#00f',
+        '#0f0',
+        '#f00',
+        '#ff0',
+        '#0ff',
+        '#f0f',
+        '#fff',
+        '#000',
+      ];
+
+      function buildTooltipData(count: number) {
+        return Array.from({length: count}, (_, i) =>
+          buildTooltipDatum({
+            id: `row${i + 1}`,
+            type: SeriesType.ORIGINAL,
+            displayName: `Row ${i + 1}`,
+            alias: null,
+            visible: true,
+            color: colors[i % colors.length],
+          })
+        );
+      }
+
+      function getLegendRow(fixture: ComponentFixture<ScalarCardContainer>) {
+        return fixture.debugElement.query(By.css('table.tooltip tr.legend'));
+      }
+
+      beforeEach(() => {
+        store.overrideSelector(
+          selectors.getMetricsIsTooltipRowsLimitEnabled,
+          true
+        );
+        store.overrideSelector(
+          selectors.getMetricsTooltipRowsLimit,
+          TOOLTIP_ROWS_LIMIT_FOR_TEST
+        );
+      });
+
+      it('test: Shows all rows when the setting Limit Tooltip is unchecked', fakeAsync(() => {
+        store.overrideSelector(
+          selectors.getMetricsIsTooltipRowsLimitEnabled,
+          false
+        );
+        store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+        const fixture = createComponent('card1');
+        setTooltipData(fixture, buildTooltipData(TOTAL_TOOLTIP_ITEMS_FOR_TEST));
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.queryAll(Selector.TOOLTIP_ROW).length).toBe(
+          TOTAL_TOOLTIP_ITEMS_FOR_TEST
+        );
+        expect(getLegendRow(fixture)).toBeNull();
+      }));
+
+      it('test: Limits rows to the configured tooltip rows limit when the setting Limit Tooltip rows is checked', fakeAsync(() => {
+        store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+        const fixture = createComponent('card1');
+        setTooltipData(fixture, buildTooltipData(TOTAL_TOOLTIP_ITEMS_FOR_TEST));
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.queryAll(Selector.TOOLTIP_ROW).length).toBe(
+          TOOLTIP_ROWS_LIMIT_FOR_TEST
+        );
+        const additionalItemsCount =
+          TOTAL_TOOLTIP_ITEMS_FOR_TEST - TOOLTIP_ROWS_LIMIT_FOR_TEST;
+        const legendRow = getLegendRow(fixture);
+        expect(legendRow).not.toBeNull();
+        expect(legendRow.nativeElement.textContent.trim()).toBe(
+          `${additionalItemsCount} additional items`
+        );
+      }));
+
+      it('shows legend with singular text for 1 additional item', fakeAsync(() => {
+        store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+        const fixture = createComponent('card1');
+        setTooltipData(
+          fixture,
+          buildTooltipData(TOOLTIP_ROWS_LIMIT_FOR_TEST + 1)
+        );
+        fixture.detectChanges();
+
+        const legendRow = getLegendRow(fixture);
+        expect(legendRow).not.toBeNull();
+        expect(legendRow.nativeElement.textContent.trim()).toBe(
+          '1 additional item'
+        );
+      }));
+
+      it('shows legend with plural text for multiple additional items', fakeAsync(() => {
+        store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+        const fixture = createComponent('card1');
+        setTooltipData(
+          fixture,
+          buildTooltipData(TOOLTIP_ROWS_LIMIT_FOR_TEST + 3)
+        );
+        fixture.detectChanges();
+
+        const legendRow = getLegendRow(fixture);
+        expect(legendRow).not.toBeNull();
+        expect(legendRow.nativeElement.textContent.trim()).toBe(
+          '3 additional items'
+        );
+      }));
+
+      it('does not show legend when there are exactly the configured limit of items', fakeAsync(() => {
+        store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+        const fixture = createComponent('card1');
+        setTooltipData(fixture, buildTooltipData(TOOLTIP_ROWS_LIMIT_FOR_TEST));
+        fixture.detectChanges();
+
+        expect(getLegendRow(fixture)).toBeNull();
+      }));
+
+      it('shows legend with correct colspan when smoothing is enabled', fakeAsync(() => {
+        store.overrideSelector(selectors.getMetricsScalarSmoothing, 0.5);
+        const fixture = createComponent('card1');
+        setTooltipData(
+          fixture,
+          buildTooltipData(TOOLTIP_ROWS_LIMIT_FOR_TEST + 1)
+        );
+        fixture.detectChanges();
+
+        const legendRow = getLegendRow(fixture);
+        expect(legendRow).not.toBeNull();
+        expect(
+          legendRow.query(By.css('td')).nativeElement.getAttribute('colspan')
+        ).toBe('100');
+      }));
+    });
   });
 
   describe('non-monotonic increase in x-axis', () => {
@@ -1932,6 +2252,7 @@ describe('scalar card', () => {
               x: 1,
               y: 1,
               relativeTimeInMs: 0,
+              relativeStep: 0,
             },
             {
               wallTime: 4000,
@@ -1940,6 +2261,7 @@ describe('scalar card', () => {
               x: 2,
               y: 10,
               relativeTimeInMs: 2000,
+              relativeStep: 1,
             },
             {
               wallTime: 6000,
@@ -1948,6 +2270,7 @@ describe('scalar card', () => {
               x: 2,
               y: 30,
               relativeTimeInMs: 4000,
+              relativeStep: 1,
             },
           ],
         },
@@ -1961,6 +2284,7 @@ describe('scalar card', () => {
               x: 1,
               y: 10,
               relativeTimeInMs: 0,
+              relativeStep: 0,
             },
             {
               wallTime: 3000,
@@ -1969,6 +2293,7 @@ describe('scalar card', () => {
               x: 4,
               y: 20,
               relativeTimeInMs: -3000,
+              relativeStep: 3,
             },
           ],
         },
@@ -1982,6 +2307,7 @@ describe('scalar card', () => {
               x: 1,
               y: 1,
               relativeTimeInMs: 0,
+              relativeStep: 0,
             },
           ],
         },
@@ -2062,6 +2388,7 @@ describe('scalar card', () => {
             {
               wallTime: 2000,
               relativeTimeInMs: 0,
+              relativeStep: 0,
               value: 1,
               step: 1,
               x: 2000,
@@ -2070,6 +2397,7 @@ describe('scalar card', () => {
             {
               wallTime: 4000,
               relativeTimeInMs: 2000,
+              relativeStep: 1,
               value: 10,
               step: 2,
               x: 4000,
@@ -2078,6 +2406,7 @@ describe('scalar card', () => {
             {
               wallTime: 6000,
               relativeTimeInMs: 4000,
+              relativeStep: 1,
               value: 30,
               step: 2,
               x: 6000,
@@ -2086,6 +2415,7 @@ describe('scalar card', () => {
             {
               wallTime: 6000,
               relativeTimeInMs: 4000,
+              relativeStep: 0,
               value: 10,
               step: 1,
               x: 6000,
@@ -2099,6 +2429,7 @@ describe('scalar card', () => {
             {
               wallTime: 3000,
               relativeTimeInMs: 0,
+              relativeStep: 0,
               value: 20,
               step: 4,
               x: 3000,
@@ -2368,14 +2699,31 @@ describe('scalar card', () => {
         ).toEqual(1);
       }));
 
-      it('does not render fobs when axis type is RELATIVE', fakeAsync(() => {
+      it('does not render fobs when axis type is RELATIVE_STEP', fakeAsync(() => {
         store.overrideSelector(getMetricsLinkedTimeSelection, {
           start: {step: 20},
           end: null,
         });
         store.overrideSelector(
           selectors.getMetricsXAxisType,
-          XAxisType.RELATIVE
+          XAxisType.RELATIVE_STEP
+        );
+        const fixture = createComponent('card1');
+        fixture.detectChanges();
+
+        expect(
+          fixture.debugElement.queryAll(By.directive(CardFobComponent)).length
+        ).toEqual(0);
+      }));
+
+      it('does not render fobs when axis type is RELATIVE_TIME', fakeAsync(() => {
+        store.overrideSelector(getMetricsLinkedTimeSelection, {
+          start: {step: 20},
+          end: null,
+        });
+        store.overrideSelector(
+          selectors.getMetricsXAxisType,
+          XAxisType.RELATIVE_TIME
         );
         const fixture = createComponent('card1');
         fixture.detectChanges();
@@ -2633,14 +2981,33 @@ describe('scalar card', () => {
         expect(dataTableComponent).toBeFalsy();
       }));
 
-      it('does not render table when axis type is RELATIVE', fakeAsync(() => {
+      it('does not render table when axis type is RELATIVE_STEP', fakeAsync(() => {
         store.overrideSelector(getMetricsLinkedTimeSelection, {
           start: {step: 20},
           end: null,
         });
         store.overrideSelector(
           selectors.getMetricsXAxisType,
-          XAxisType.RELATIVE
+          XAxisType.RELATIVE_STEP
+        );
+        const fixture = createComponent('card1');
+        fixture.detectChanges();
+
+        const dataTableComponent = fixture.debugElement.query(
+          By.directive(DataTableComponent)
+        );
+
+        expect(dataTableComponent).toBeFalsy();
+      }));
+
+      it('does not render table when axis type is RELATIVE_TIME', fakeAsync(() => {
+        store.overrideSelector(getMetricsLinkedTimeSelection, {
+          start: {step: 20},
+          end: null,
+        });
+        store.overrideSelector(
+          selectors.getMetricsXAxisType,
+          XAxisType.RELATIVE_TIME
         );
         const fixture = createComponent('card1');
         fixture.detectChanges();

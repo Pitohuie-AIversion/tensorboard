@@ -61,20 +61,20 @@ export class ScalarCardLineChartComponent {
   @Input() seriesMetadataMap!: ScalarCardSeriesMetadataMap;
   @Input() seriesData!: ScalarCardDataSeries[];
   @Input() ignoreOutliers!: boolean;
-  @Input() disableUpdate!: boolean;
+  @Input() disableUpdate!: boolean | undefined;
   @Input() loadState!: DataLoadState;
   @Input() smoothingEnabled!: boolean;
   @Input() xAxisType!: XAxisType;
   @Input() xScaleType!: ScaleType;
-  @Input() yScaleType!: ScaleType;
+  @Input() yScaleType!: ScaleType | undefined;
   @Input() useDarkMode!: boolean;
   @Input() forceSvg!: boolean;
   @Input() stepOrLinkedTimeSelection: TimeSelection | undefined;
   @Input() minMaxStep!: MinMaxStep;
   @Input() userViewBox!: Extent | null;
-  @Input() tooltipTemplate!: TooltipTemplate | null;
-  @Input() allowFobRemoval!: boolean;
-  @Input() disableTooltip!: boolean;
+  @Input() tooltipTemplate: TooltipTemplate | undefined;
+  @Input() allowFobRemoval!: boolean | undefined;
+  @Input() disableTooltip!: boolean | undefined;
 
   @Output()
   onTimeSelectionChanged = new EventEmitter<{
@@ -90,8 +90,6 @@ export class ScalarCardLineChartComponent {
 
   constructor(private readonly changeDetector: ChangeDetectorRef) {}
 
-  isViewBoxOverridden: boolean = false;
-
   resetDomain() {
     if (this.lineChart) {
       this.lineChart.viewBoxReset();
@@ -104,8 +102,9 @@ export class ScalarCardLineChartComponent {
 
   getCustomXFormatter(): Formatter | undefined {
     switch (this.xAxisType) {
-      case XAxisType.RELATIVE:
+      case XAxisType.RELATIVE_TIME:
         return relativeTimeFormatter;
+      case XAxisType.RELATIVE_STEP:
       case XAxisType.STEP:
         return siNumberFormatter;
       case XAxisType.WALL_TIME:

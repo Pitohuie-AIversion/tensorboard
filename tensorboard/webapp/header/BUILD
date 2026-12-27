@@ -1,19 +1,24 @@
-load("//tensorboard/defs:defs.bzl", "tf_ng_module", "tf_sass_binary", "tf_ts_library")
+load("@io_bazel_rules_sass//sass:defs.bzl", "sass_binary")
+load("//tensorboard/defs:defs.bzl", "tf_ng_module", "tf_ts_library")
 
 package(default_visibility = ["//tensorboard:internal"])
 
 licenses(["notice"])
 
-tf_sass_binary(
+sass_binary(
     name = "plugin_selector_styles",
     src = "plugin_selector_component.scss",
-    deps = ["//tensorboard/webapp/theme"],
+    include_paths = ["external/npm/node_modules"],
 )
 
-tf_sass_binary(
+sass_binary(
     name = "header_styles",
     src = "header_component.scss",
-    deps = ["//tensorboard/webapp/theme"],
+    include_paths = ["external/npm/node_modules"],
+    deps = [
+        "//tensorboard/webapp/angular_components:material_sass",
+        "//tensorboard/webapp/theme",
+    ],
 )
 
 tf_ng_module(

@@ -12,7 +12,13 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component, EventEmitter, Input, Output} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+} from '@angular/core';
 
 export enum DarkModeOverride {
   DEFAULT,
@@ -21,6 +27,7 @@ export enum DarkModeOverride {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'app-header-dark-mode-toggle-component',
   template: `
@@ -28,21 +35,15 @@ export enum DarkModeOverride {
       mat-icon-button
       [matMenuTriggerFor]="menu"
       aria-label="Menu for changing light or dark theme"
-      [ngSwitch]="darkModeOverride"
       [title]="getButtonTitle()"
     >
-      <mat-icon
-        *ngSwitchCase="DarkModeOverride.DEFAULT"
-        svgIcon="brightness_6_24px"
-      ></mat-icon>
-      <mat-icon
-        *ngSwitchCase="DarkModeOverride.DARK_MODE_OFF"
-        svgIcon="light_mode_24px"
-      ></mat-icon>
-      <mat-icon
-        *ngSwitchCase="DarkModeOverride.DARK_MODE_ON"
-        svgIcon="dark_mode_24px"
-      ></mat-icon>
+      @switch (darkModeOverride) { @case (DarkModeOverride.DEFAULT) {
+      <mat-icon svgIcon="brightness_6_24px"></mat-icon>
+      } @case (DarkModeOverride.DARK_MODE_OFF) {
+      <mat-icon svgIcon="light_mode_24px"></mat-icon>
+      } @case (DarkModeOverride.DARK_MODE_ON) {
+      <mat-icon svgIcon="dark_mode_24px"></mat-icon>
+      } }
     </button>
     <mat-menu #menu="matMenu">
       <button

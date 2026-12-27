@@ -12,7 +12,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component, Input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Input} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatButtonModule} from '@angular/material/button';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
@@ -45,6 +45,7 @@ import {RunNameModule} from './run_name_module';
 import {VisLinkedTimeSelectionWarningModule} from './vis_linked_time_selection_warning_module';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'card-view',
   template: `
@@ -107,7 +108,8 @@ describe('image card', () => {
     store = TestBed.inject<Store<State>>(Store) as MockStore<State>;
     dataSource = TestBed.inject<MetricsDataSource>(MetricsDataSource);
     selectSpy = spyOn(store, 'select').and.callThrough();
-    spyOn(store, 'dispatch').and.callFake((action: Action) => {
+    // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+    (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake((action: Action) => {
       dispatchedActions.push(action);
     });
 
@@ -130,9 +132,7 @@ describe('image card', () => {
     expect(
       imgEl.nativeElement.src.endsWith(`/imageData?imageId=${imageId}`)
     ).toBe(true);
-    expect(thumb.nativeElement.getAttribute('ng-reflect-value')).toBe(
-      stepIndex?.toString()
-    );
+    expect(thumb.nativeElement.value).toBe(stepIndex?.toString());
   }
 
   it('renders empty message when there is no data', () => {
@@ -164,7 +164,10 @@ describe('image card', () => {
     const slider = fixture.debugElement.query(By.css('.step-slider'));
     expect(slider).not.toBeTruthy();
 
-    store.overrideSelector(selectors.getCardLoadState, DataLoadState.FAILED);
+    store.overrideSelector(
+      selectors.getCardLoadState('card1'),
+      DataLoadState.FAILED
+    );
     store.refreshState();
     fixture.detectChanges();
 
@@ -174,7 +177,7 @@ describe('image card', () => {
   it('renders loading spinner when loading', () => {
     provideMockCardSeriesData(selectSpy, PluginType.IMAGES, 'card1');
     store.overrideSelector(
-      selectors.getCardLoadState,
+      selectors.getCardLoadState('card1'),
       DataLoadState.NOT_LOADED
     );
     store.refreshState();
@@ -184,19 +187,28 @@ describe('image card', () => {
     let loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
     expect(loadingEl).not.toBeTruthy();
 
-    store.overrideSelector(selectors.getCardLoadState, DataLoadState.LOADING);
+    store.overrideSelector(
+      selectors.getCardLoadState('card1'),
+      DataLoadState.LOADING
+    );
     store.refreshState();
     fixture.detectChanges();
     loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
     expect(loadingEl).toBeTruthy();
 
-    store.overrideSelector(selectors.getCardLoadState, DataLoadState.LOADED);
+    store.overrideSelector(
+      selectors.getCardLoadState('card1'),
+      DataLoadState.LOADED
+    );
     store.refreshState();
     fixture.detectChanges();
     loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
     expect(loadingEl).not.toBeTruthy();
 
-    store.overrideSelector(selectors.getCardLoadState, DataLoadState.FAILED);
+    store.overrideSelector(
+      selectors.getCardLoadState('card1'),
+      DataLoadState.FAILED
+    );
     store.refreshState();
     fixture.detectChanges();
     loadingEl = fixture.debugElement.query(By.css('mat-spinner'));

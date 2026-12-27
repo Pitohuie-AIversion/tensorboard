@@ -6,7 +6,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 You may obtain a copy of the License at
 
-    http://www.apache.org/licenses/LICENSE-2.0
+http://www.apache.org/licenses/LICENSE-2.0
 
 Unless required by applicable law or agreed to in writing, software
 distributed under the License is distributed on an "AS IS" BASIS,
@@ -18,12 +18,9 @@ limitations under the License.
   <div class="line"></div>
   <div class="minor">
     <svg class="ticks">
-      <g
-        class="minor-tick-label"
-        *ngFor="let tick of minorTicks; trackBy: trackByMinorTick"
-      >
+      @for (tick of minorTicks; track trackByMinorTick($index, tick)) {
+      <g class="minor-tick-label">
         <text
-          [style.font]="axisFont"
           [attr.x]="textXPosition(tick.value)"
           [attr.y]="textYPosition(tick.value)"
         >
@@ -31,6 +28,7 @@ limitations under the License.
         </text>
         <title>{{ getFormatter().formatLong(tick.value) }}</title>
       </g>
+      }
     </svg>
     <button
       class="extent-edit-button"
@@ -48,20 +46,23 @@ limitations under the License.
       <mat-icon svgIcon="edit_24px"></mat-icon>
     </button>
   </div>
-  <div *ngIf="majorTicks.length" class="major ticks">
+  @if (majorTicks.length) {
+  <div class="major ticks">
+    @for (tick of majorTicks; track trackByMajorTick(i, tick); let i = $index;
+    let isLast = $last) {
     <span
-      *ngFor="let tick of majorTicks; index as i; last as isLast; trackBy: trackByMajorTick"
       [class.major-label]="true"
       [class.last]="isLast"
       [style.left.px]="getMajorXPosition(tick)"
       [style.width]="getMajorWidthString(tick, isLast, majorTicks[i + 1])"
       [style.bottom.px]="getMajorYPosition(tick)"
       [style.height]="getMajorHeightString(tick, isLast, majorTicks[i + 1])"
-      [style.font]="axisFont"
       [title]="getFormatter().formatLong(tick.start)"
       ><span>{{ tick.tickFormattedString }}</span></span
     >
+    }
   </div>
+  }
 </div>
 <mat-menu
   #manualControl="matMenu"

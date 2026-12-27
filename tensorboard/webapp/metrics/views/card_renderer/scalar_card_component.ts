@@ -53,6 +53,7 @@ import {
 import {
   MinMaxStep,
   ScalarCardDataSeries,
+  ScalarCardPoint,
   ScalarCardSeriesMetadata,
   ScalarCardSeriesMetadataMap,
 } from './scalar_card_types';
@@ -72,7 +73,8 @@ import {RunToHparamMap} from '../../../runs/types';
 type ScalarTooltipDatum = TooltipDatum<
   ScalarCardSeriesMetadata & {
     closest: boolean;
-  }
+  },
+  ScalarCardPoint
 >;
 
 @Component({
@@ -89,17 +91,19 @@ export class ScalarCardComponent<Downloader> {
 
   @Input() cardId!: string;
   @Input() chartMetadataMap!: ScalarCardSeriesMetadataMap;
-  @Input() cardState?: CardState;
+  @Input() cardState?: Partial<CardState>;
   @Input() DataDownloadComponent!: ComponentType<Downloader>;
   @Input() dataSeries!: ScalarCardDataSeries[];
   @Input() ignoreOutliers!: boolean;
+  @Input() isTooltipRowsLimitEnabled!: boolean;
+  @Input() tooltipRowsLimit!: number;
   @Input() isCardVisible!: boolean;
   @Input() isPinned!: boolean;
   @Input() loadState!: DataLoadState;
   @Input() showFullWidth!: boolean;
   @Input() smoothingEnabled!: boolean;
-  @Input() tag!: string;
-  @Input() title!: string;
+  @Input() tag: string | null = null;
+  @Input() title: string | null = null;
   @Input() tooltipSort!: TooltipSort;
   @Input() xAxisType!: XAxisType;
   @Input() xScaleType!: ScaleType;
@@ -107,9 +111,9 @@ export class ScalarCardComponent<Downloader> {
   @Input() forceSvg!: boolean;
   @Input() columnCustomizationEnabled!: boolean;
   @Input() columnContextMenusEnabled!: boolean;
-  @Input() linkedTimeSelection: TimeSelectionView | undefined;
+  @Input() linkedTimeSelection: TimeSelectionView | undefined | null;
   @Input() stepOrLinkedTimeSelection: TimeSelection | undefined;
-  @Input() minMaxStep!: MinMaxStep;
+  @Input() minMaxStep: MinMaxStep | undefined | null;
   @Input() userViewBox!: Extent | null;
   @Input() columnHeaders!: ColumnHeader[];
   @Input() rangeEnabled!: boolean;
@@ -152,7 +156,7 @@ export class ScalarCardComponent<Downloader> {
   constructor(private readonly ref: ElementRef, private dialog: MatDialog) {}
 
   yScaleType = ScaleType.LINEAR;
-  isViewBoxOverridden: boolean = false;
+  additionalItemsCount = 0;
 
   toggleYScaleType() {
     this.yScaleType =
@@ -180,8 +184,9 @@ export class ScalarCardComponent<Downloader> {
 
   getCustomXFormatter(): Formatter | undefined {
     switch (this.xAxisType) {
-      case XAxisType.RELATIVE:
+      case XAxisType.RELATIVE_TIME:
         return relativeTimeFormatter;
+      case XAxisType.RELATIVE_STEP:
       case XAxisType.STEP:
         return siNumberFormatter;
       case XAxisType.WALL_TIME:
@@ -190,8 +195,22 @@ export class ScalarCardComponent<Downloader> {
     }
   }
 
+  getStepTooltipHeader(): string {
+    return this.xAxisType === XAxisType.RELATIVE_STEP
+      ? 'Relative Step'
+      : 'Step';
+  }
+
+  getStepTooltipValue(point: ScalarCardPoint): string {
+    const step =
+      this.xAxisType === XAxisType.RELATIVE_STEP
+        ? point.relativeStep ?? point.step
+        : point.step;
+    return this.stepFormatter.formatShort(step);
+  }
+
   getCursorAwareTooltipData(
-    tooltipData: TooltipDatum<ScalarCardSeriesMetadata>[],
+    tooltipData: TooltipDatum<ScalarCardSeriesMetadata, ScalarCardPoint>[],
     cursorLocationInDataCoord: {x: number; y: number},
     cursorLocation: {x: number; y: number}
   ): ScalarTooltipDatum[] {
@@ -226,20 +245,24 @@ export class ScalarCardComponent<Downloader> {
 
     switch (this.tooltipSort) {
       case TooltipSort.ASCENDING:
-        return scalarTooltipData.sort((a, b) => a.dataPoint.y - b.dataPoint.y);
+        scalarTooltipData.sort((a, b) => a.dataPoint.y - b.dataPoint.y);
+        break;
       case TooltipSort.DESCENDING:
-        return scalarTooltipData.sort((a, b) => b.dataPoint.y - a.dataPoint.y);
+        scalarTooltipData.sort((a, b) => b.dataPoint.y - a.dataPoint.y);
+        break;
       case TooltipSort.NEAREST:
-        return scalarTooltipData.sort((a, b) => {
+        scalarTooltipData.sort((a, b) => {
           return a.metadata.distToCursorPixels - b.metadata.distToCursorPixels;
         });
+        break;
       case TooltipSort.NEAREST_Y:
-        return scalarTooltipData.sort((a, b) => {
+        scalarTooltipData.sort((a, b) => {
           return a.metadata.distToCursorY - b.metadata.distToCursorY;
         });
+        break;
       case TooltipSort.DEFAULT:
       case TooltipSort.ALPHABETICAL:
-        return scalarTooltipData.sort((a, b) => {
+        scalarTooltipData.sort((a, b) => {
           if (a.metadata.displayName < b.metadata.displayName) {
             return -1;
           }
@@ -248,7 +271,19 @@ export class ScalarCardComponent<Downloader> {
           }
           return 0;
         });
+        break;
     }
+
+    if (!this.isTooltipRowsLimitEnabled) {
+      this.additionalItemsCount = 0;
+      return scalarTooltipData;
+    }
+
+    this.additionalItemsCount = Math.max(
+      0,
+      scalarTooltipData.length - this.tooltipRowsLimit
+    );
+    return scalarTooltipData.slice(0, this.tooltipRowsLimit);
   }
 
   openDataDownloadDialog(): void {

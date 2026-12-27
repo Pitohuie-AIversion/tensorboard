@@ -17,7 +17,7 @@ limitations under the License.
  *
  * This module does not facilitate any screenshot testing.
  */
-import {Component, NgModule} from '@angular/core';
+import {ChangeDetectionStrategy, Component, NgModule} from '@angular/core';
 import {EffectsModule as NgrxEffectsModule} from '@ngrx/effects';
 import {StoreModule as NgrxStoreModule} from '@ngrx/store';
 import {AppRoutingModule} from '../app_routing/app_routing_module';
@@ -26,11 +26,14 @@ import {RouteRegistryModule} from '../app_routing/route_registry_module';
 import {RouteKind} from '../app_routing/types';
 import {CoreModule} from '../core/core_module';
 import {TestableNoopHashDeepLinkerModule} from '../deeplink/testing';
+import {ExperimentsModule} from '../experiments/experiments_module';
 import {FeatureFlagModule} from '../feature_flag/feature_flag_module';
 import {RunsModule} from '../runs/runs_module';
+import {SettingsModule} from '../settings/settings_module';
 import {MatIconTestingModule} from './mat_icon_module';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'test',
   template: 'hello',
@@ -55,7 +58,9 @@ export function provideRoute(): RouteDef[] {
     FeatureFlagModule,
     CoreModule,
     AppRoutingModule,
+    ExperimentsModule,
     RunsModule,
+    SettingsModule,
     TestableNoopHashDeepLinkerModule,
     RouteRegistryModule.registerRoutes(provideRoute),
     NgrxStoreModule.forRoot([]),

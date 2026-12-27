@@ -25,7 +25,18 @@ import subprocess
 import sys
 
 
-exceptions = frozenset([])
+# Patch files use a trailing space on blank lines to mark them as context.
+# This is required by patch format and cannot be removed.
+exceptions = frozenset(
+    [
+        "patches/@bazel+concatjs+5.8.1.patch",
+        "patches/gzgz_rules_sass_bzlmod_npm_paths.patch",
+        "patches/protobuf_33_6_bzlmod.patch",
+        "patches/rules_nodejs_5_8_1_bzlmod.patch",
+        "patches/rules_web_testing_java_guava.patch",
+        "patches/rules_web_testing_python_py310.patch",
+    ]
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -45,7 +56,9 @@ class Match:
 
 def main():
     chdir_to_repo_root()
-    matches = git_grep("  *$")
+    # Accept both LF and CRLF working trees so Windows reports the same
+    # trailing whitespace as Linux CI.
+    matches = git_grep("  *\r*$")
     errors = [m for m in matches if m.filename not in exceptions]
     okay = True
 

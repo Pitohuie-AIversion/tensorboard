@@ -12,7 +12,13 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component, EventEmitter, Input, Output} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+} from '@angular/core';
 
 export interface DropdownOption {
   value: any;
@@ -31,6 +37,7 @@ export interface DropdownOption {
  * A generic dropdown with options, similar to <select>.
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'tb-dropdown',
   template: `
@@ -39,19 +46,19 @@ export interface DropdownOption {
       [hideSingleSelectionIndicator]="true"
       (selectionChange)="selectionChange.emit($event.value)"
     >
-      <mat-option
-        *ngFor="let option of options"
-        [value]="option.value"
-        [disabled]="option.disabled"
-      >
+      @for (option of options; track option) {
+      <mat-option [value]="option.value" [disabled]="option.disabled">
         <span
           class="option-content"
           title="{{ option.displayAlias }}: {{ option.displayText }}"
         >
-          <b *ngIf="option.displayAlias">{{ option.displayAlias }}:</b>
+          @if (option.displayAlias) {
+          <b>{{ option.displayAlias }}:</b>
+          }
           {{ option.displayText }}
         </span>
       </mat-option>
+      }
     </mat-select>
   `,
   styleUrls: [`dropdown_component.css`],

@@ -60,7 +60,8 @@ describe('metrics filter input', () => {
     store = TestBed.inject<Store<State>>(Store) as MockStore<State>;
 
     dispatchedActions = [];
-    spyOn(store, 'dispatch').and.callFake((action: Action) => {
+    // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+    (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake((action: Action) => {
       dispatchedActions.push(action);
     });
 
@@ -151,10 +152,9 @@ describe('metrics filter input', () => {
       expect(options.map((option) => option.nativeElement.textContent)).toEqual(
         tags.slice(0, 25)
       );
-      expect(
-        overlayContainer.getContainerElement().querySelector('.and-more')!
-          .textContent
-      ).toEqual('and 5 more tags matched');
+      expect(document.body.querySelector('.and-more')!.textContent).toEqual(
+        'and 5 more tags matched'
+      );
 
       store.overrideSelector(
         selectors.getNonEmptyCardIdsWithMetadata,
@@ -165,9 +165,7 @@ describe('metrics filter input', () => {
       expect(options.map((option) => option.nativeElement.textContent)).toEqual(
         tags.slice(0, 25)
       );
-      expect(
-        overlayContainer.getContainerElement().querySelector('.and-more')
-      ).toBeNull();
+      expect(document.body.querySelector('.and-more')).toBeNull();
     });
 
     it('renders empty when no tags match', () => {

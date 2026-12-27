@@ -221,24 +221,21 @@ describe('scalar column editor', () => {
 
     expect(checkboxes.length).toEqual(2);
     expect(checkboxes[0].nativeElement.innerText).toEqual('Smoothed');
-    expect(
-      checkboxes[0].nativeElement.attributes.getNamedItem('ng-reflect-checked')
-        .value
-    ).toEqual('true');
+    expect(checkboxes[0].componentInstance.checked).toBe(true);
     expect(checkboxes[1].nativeElement.innerText).toEqual('Value');
-    expect(
-      checkboxes[1].nativeElement.attributes.getNamedItem('ng-reflect-checked')
-        .value
-    ).toEqual('false');
+    expect(checkboxes[1].componentInstance.checked).toBe(false);
   }));
 
   describe('toggling', () => {
     let dispatchedActions: Action[] = [];
     beforeEach(() => {
       dispatchedActions = [];
-      spyOn(store, 'dispatch').and.callFake((action: Action) => {
-        dispatchedActions.push(action);
-      });
+      // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+      (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake(
+        (action: Action) => {
+          dispatchedActions.push(action);
+        }
+      );
     });
 
     it('dispatches dataTableColumnToggled action with singe selection when checkbox is clicked', fakeAsync(() => {
@@ -320,9 +317,12 @@ describe('scalar column editor', () => {
     let dispatchedActions: Action[] = [];
     beforeEach(() => {
       dispatchedActions = [];
-      spyOn(store, 'dispatch').and.callFake((action: Action) => {
-        dispatchedActions.push(action);
-      });
+      // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+      (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake(
+        (action: Action) => {
+          dispatchedActions.push(action);
+        }
+      );
     });
 
     it('dispatches dataTableColumnOrderChanged action with single selection when header is dragged', fakeAsync(() => {
@@ -508,9 +508,12 @@ describe('scalar column editor', () => {
     let dispatchedActions: Action[] = [];
     beforeEach(() => {
       dispatchedActions = [];
-      spyOn(store, 'dispatch').and.callFake((action: Action) => {
-        dispatchedActions.push(action);
-      });
+      // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+      (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake(
+        (action: Action) => {
+          dispatchedActions.push(action);
+        }
+      );
     });
     it('dispatches metricsSlideoutMenuClosed', () => {
       const fixture = createComponent();
@@ -527,9 +530,12 @@ describe('scalar column editor', () => {
     let dispatchedActions: Action[] = [];
     beforeEach(() => {
       dispatchedActions = [];
-      spyOn(store, 'dispatch').and.callFake((action: Action) => {
-        dispatchedActions.push(action);
-      });
+      // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+      (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake(
+        (action: Action) => {
+          dispatchedActions.push(action);
+        }
+      );
     });
     it('dispatches tableEditorTabChanged action when tab is clicked', fakeAsync(() => {
       const fixture = createComponent();

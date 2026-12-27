@@ -12,7 +12,13 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component, EventEmitter, Input, Output} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {By} from '@angular/platform-browser';
@@ -58,6 +64,7 @@ import {RunNameModule} from './run_name_module';
 import {VisLinkedTimeSelectionWarningModule} from './vis_linked_time_selection_warning_module';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'tb-histogram',
   template: ``,
@@ -154,7 +161,10 @@ describe('histogram card', () => {
     );
     expect(histogramEl).not.toBeTruthy();
 
-    store.overrideSelector(selectors.getCardLoadState, DataLoadState.FAILED);
+    store.overrideSelector(
+      selectors.getCardLoadState('card1'),
+      DataLoadState.FAILED
+    );
     store.refreshState();
     fixture.detectChanges();
 
@@ -164,7 +174,7 @@ describe('histogram card', () => {
   it('renders loading spinner when loading', () => {
     provideMockCardSeriesData(selectSpy, PluginType.HISTOGRAMS, 'card1');
     store.overrideSelector(
-      selectors.getCardLoadState,
+      selectors.getCardLoadState('card1'),
       DataLoadState.NOT_LOADED
     );
     store.refreshState();
@@ -174,19 +184,28 @@ describe('histogram card', () => {
     let loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
     expect(loadingEl).not.toBeTruthy();
 
-    store.overrideSelector(selectors.getCardLoadState, DataLoadState.LOADING);
+    store.overrideSelector(
+      selectors.getCardLoadState('card1'),
+      DataLoadState.LOADING
+    );
     store.refreshState();
     fixture.detectChanges();
     loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
     expect(loadingEl).toBeTruthy();
 
-    store.overrideSelector(selectors.getCardLoadState, DataLoadState.LOADED);
+    store.overrideSelector(
+      selectors.getCardLoadState('card1'),
+      DataLoadState.LOADED
+    );
     store.refreshState();
     fixture.detectChanges();
     loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
     expect(loadingEl).not.toBeTruthy();
 
-    store.overrideSelector(selectors.getCardLoadState, DataLoadState.FAILED);
+    store.overrideSelector(
+      selectors.getCardLoadState('card1'),
+      DataLoadState.FAILED
+    );
     store.refreshState();
     fixture.detectChanges();
     loadingEl = fixture.debugElement.query(By.css('mat-spinner'));
@@ -258,6 +277,30 @@ describe('histogram card', () => {
     expect(histogramEl.componentInstance.timeProperty).toBe(
       TimeProperty.WALL_TIME
     );
+
+    store.overrideSelector(
+      selectors.getMetricsXAxisType,
+      XAxisType.RELATIVE_STEP
+    );
+    store.refreshState();
+
+    fixture.detectChanges();
+
+    expect(histogramEl.componentInstance.timeProperty).toBe(
+      TimeProperty.RELATIVE_STEP
+    );
+
+    store.overrideSelector(
+      selectors.getMetricsXAxisType,
+      XAxisType.RELATIVE_TIME
+    );
+    store.refreshState();
+
+    fixture.detectChanges();
+
+    expect(histogramEl.componentInstance.timeProperty).toBe(
+      TimeProperty.RELATIVE_TIME
+    );
   });
 
   describe('full size', () => {
@@ -267,9 +310,12 @@ describe('histogram card', () => {
       provideMockCardSeriesData(selectSpy, PluginType.HISTOGRAMS, 'card1');
 
       dispatchedActions = [];
-      spyOn(store, 'dispatch').and.callFake((action: Action) => {
-        dispatchedActions.push(action);
-      });
+      // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+      (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake(
+        (action: Action) => {
+          dispatchedActions.push(action);
+        }
+      );
     });
 
     it('dispatches metricsCardFullSizeToggled on full size toggle', () => {
@@ -301,9 +347,12 @@ describe('histogram card', () => {
       const fixture = createHistogramCardContainer();
       fixture.detectChanges();
       const dispatchedActions: Action[] = [];
-      spyOn(store, 'dispatch').and.callFake((action: Action) => {
-        dispatchedActions.push(action);
-      });
+      // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+      (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake(
+        (action: Action) => {
+          dispatchedActions.push(action);
+        }
+      );
 
       const histogramWidget = fixture.debugElement.query(
         By.directive(TestableHistogramWidget)
@@ -584,9 +633,12 @@ describe('histogram card', () => {
         const fixture = createHistogramCardContainer();
         fixture.detectChanges();
         const dispatchedActions: Action[] = [];
-        spyOn(store, 'dispatch').and.callFake((action: Action) => {
-          dispatchedActions.push(action);
-        });
+        // Cast to jasmine.Spy for compatibility between NgRx dispatch signature overloads.
+        (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake(
+          (action: Action) => {
+            dispatchedActions.push(action);
+          }
+        );
 
         const histogramWidget = fixture.debugElement.query(
           By.directive(TestableHistogramWidget)

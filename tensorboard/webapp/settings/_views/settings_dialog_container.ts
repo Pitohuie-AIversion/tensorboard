@@ -12,7 +12,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {Component} from '@angular/core';
+import {ChangeDetectionStrategy, Component} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {
   changePageSize,
@@ -27,13 +27,14 @@ import {
 import {State} from '../_redux/settings_types';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'settings-dialog',
   template: `
     <settings-dialog-component
-      [reloadEnabled]="reloadEnabled$ | async"
-      [reloadPeriodInMs]="reloadPeriodInMs$ | async"
-      [pageSize]="pageSize$ | async"
+      [reloadEnabled]="reloadEnabled()"
+      [reloadPeriodInMs]="reloadPeriodInMs()"
+      [pageSize]="pageSize()"
       (reloadToggled)="onReloadToggled()"
       (reloadPeriodInMsChanged)="onReloadPeriodInMsChanged($event)"
       (pageSizeChanged)="onPageSizeChanged($event)"
@@ -41,14 +42,14 @@ import {State} from '../_redux/settings_types';
   `,
 })
 export class SettingsDialogContainer {
-  readonly reloadEnabled$;
-  readonly reloadPeriodInMs$;
-  readonly pageSize$;
+  readonly reloadEnabled;
+  readonly reloadPeriodInMs;
+  readonly pageSize;
 
   constructor(private store: Store<State>) {
-    this.reloadEnabled$ = this.store.select(getReloadEnabled);
-    this.reloadPeriodInMs$ = this.store.select(getReloadPeriodInMs);
-    this.pageSize$ = this.store.select(getPageSize);
+    this.reloadEnabled = this.store.selectSignal(getReloadEnabled);
+    this.reloadPeriodInMs = this.store.selectSignal(getReloadPeriodInMs);
+    this.pageSize = this.store.selectSignal(getPageSize);
   }
 
   onReloadToggled(): void {

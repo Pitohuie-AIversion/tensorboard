@@ -4,10 +4,13 @@
     "emitDecoratorMetadata": true,
     "exactOptionalPropertyTypes": true,
     "experimentalDecorators": true,
+    // TODO(@cdavalos7): Remove this after migrating from @bazel/concatjs to rules_js/rules_ts.
+    // TypeScript 6.0 rejects deprecated options added by concatjs.
+    "ignoreDeprecations": "6.0",
     "importHelpers": true,
     "inlineSourceMap": true,
     "lib": ["dom", "es2021", "dom.iterable"],
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "module": "es2022",
     "noFallthroughCasesInSwitch": true,
     "noImplicitReturns": true,
@@ -19,9 +22,22 @@
     // each library.
     // Instead we'll be explicit about declaring ambient type dependencies
     // using the ///<reference types=""/> syntax.
-    "types": []
+    "types": [],
+    "plugins": [
+      {
+        "name": "@bazel/tsetse",
+        // TODO(@cdavalos7): Re-enable these rules after upgrading concatjs and tsutils.
+        // The current versions are incompatible with TypeScript 6.0.
+        "disabledRules": [
+          "ban-promise-as-condition",
+          "must-use-promises",
+          "ban-expect-truthy-promise"
+        ]
+      }
+    ]
   },
   "angularCompilerOptions": {
-    "strictTemplates": true
+    "strictTemplates": true,
+    "strictNullInputTypes": true
   }
 }
