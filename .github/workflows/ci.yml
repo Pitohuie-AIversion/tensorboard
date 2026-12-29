@@ -42,10 +42,13 @@ jobs:
     # Other workflows are likely ok to use standard GH runners for now.
     # Googlers, see b/460874304.
     # Bazel build and test support is currently validated on Linux only.
-    runs-on: linux-x86-n4-32
+    # Forks cannot use the upstream runner pool. Ubuntu 22.04 provides
+    # the system Python 3.10, matching headers and libasound2 used below.
+    runs-on: ${{ github.repository == 'tensorflow/tensorboard' && 'linux-x86-n4-32' || 'ubuntu-22.04' }}
     # Pinned to a digest because zizmor's unpinned-images check rejects tags.
     # To refresh: crane digest <image>:latest
-    container: us-docker.pkg.dev/ml-oss-artifacts-published/ml-public-container/ml-build@sha256:b2c17f237085d2c4da3934d5b1a3e0c776e032a1e6720050d4fd64b99384e449
+    # On hosted VMs, run natively to avoid storing the ML image as well.
+    container: ${{ github.repository == 'tensorflow/tensorboard' && 'us-docker.pkg.dev/ml-oss-artifacts-published/ml-public-container/ml-build@sha256:b2c17f237085d2c4da3934d5b1a3e0c776e032a1e6720050d4fd64b99384e449' || '' }}
     needs: lint-python-flake8 # fail fast in case of "undefined variable" errors
     strategy:
       fail-fast: false
@@ -53,6 +56,14 @@ jobs:
         tf_version_id: ['tf', 'notf']
         python_version: ['3.10']
     steps:
+      - name: Reserve disk for Bazel and TensorFlow on hosted forks
+        if: github.repository != 'tensorflow/tensorboard' && runner.environment == 'github-hosted'
+        run: |
+          # Only discard unused SDKs on this ephemeral VM, before checkout.
+          df -h /
+          sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          echo 'PIP_NO_CACHE_DIR=1' >> "${GITHUB_ENV}"
+          df -h /
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
