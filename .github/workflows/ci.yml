@@ -56,14 +56,6 @@ jobs:
         tf_version_id: ['tf', 'notf']
         python_version: ['3.10']
     steps:
-      - name: Reserve disk for Bazel and TensorFlow on hosted forks
-        if: github.repository != 'tensorflow/tensorboard' && runner.environment == 'github-hosted'
-        run: |
-          # Only discard unused SDKs on this ephemeral VM, before checkout.
-          df -h /
-          sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-          echo 'PIP_NO_CACHE_DIR=1' >> "${GITHUB_ENV}"
-          df -h /
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
