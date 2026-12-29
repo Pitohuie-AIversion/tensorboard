@@ -404,11 +404,23 @@ class TensorBoardInfoIoTest(tb_test.TestCase):
         with open(os.path.join(self.info_dir, "pid-5678.info"), "w") as outfile:
             outfile.write('{"valid_json":"yes","valid_tbinfo":"no"}\n')
         with open(os.path.join(self.info_dir, "pid-9012.info"), "w") as outfile:
-            outfile.write("if a tbinfo has st_mode==0, does it make a sound?\n")
-        os.chmod(os.path.join(self.info_dir, "pid-9012.info"), 0o000)
+            outfile.write("[]\n")
         with mock.patch.object(tb_logging.get_logger(), "debug") as fn:
             self.assertEqual(manager.get_all(), [])
-        self.assertEqual(fn.call_count, 3)  # 2 invalid, 1 unreadable (silent)
+        self.assertEqual(fn.call_count, 3)
+
+    def test_get_all_silently_ignores_unreadable_file(self):
+        manager.write_info_file(_make_info())
+        path = manager._get_info_file_path()
+        # Privileged processes can still read a file with mode 0o000.
+        error = PermissionError(errno.EACCES, "Permission denied", path)
+        with mock.patch.object(
+            manager, "open", create=True, side_effect=error
+        ) as open_file:
+            with mock.patch.object(tb_logging.get_logger(), "debug") as debug:
+                self.assertEqual(manager.get_all(), [])
+        open_file.assert_called_once_with(path)
+        debug.assert_not_called()
 
 
 if __name__ == "__main__":
